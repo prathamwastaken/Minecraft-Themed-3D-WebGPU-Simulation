@@ -21,6 +21,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function fetchWeather(city) {
     try {
 
+
+        if (city.trim().length === 0) {
+            cityName.textContent = `Please Enter The City Name`;
+            searchBtn.textContent = "Try Again";
+            temp.textContent = "-";
+            condition.textContent = "-";
+            humidity.textContent = "-";
+            wind.textContent = "-";
+            localTime.textContent = "--:--";
+
+            await sleep(500);
+
+            searchBtn.textContent = "Search";
+            return;
+        }
+
         searchBtn.textContent = "Loading...";
         cityName.textContent = "Loading world...";
         temp.textContent = "Cooking...";
