@@ -47,10 +47,10 @@ async function fetchWeather(city) {
 
         await sleep(1200);
 
-        const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${cityInput.value}&appid=${API_KEY}&units=metric`);
+        const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`);
 
         if (!response.ok) {
-            throw new Error(`Couldnt find the city: ${cityInput}`);
+            throw new Error(`Couldnt find the city: ${city}`);
         }
 
         const weatherData = await response.json();
@@ -86,6 +86,53 @@ async function fetchWeather(city) {
     }
 }
 
+function getUserLocation() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const latitude = position.coords.latitude;
+                const longitude = position.coords.longitude;
+                fetchWeatherByCoords(latitude, longitude);
+            },
+            (error) => {
+                cityName.textContent = `Location access denied, Loading default world`;
+                fetchWeather("Mumbai");
+            }
+        );
+    } else {
+
+        fetchWeather("Mumbai");
+    }
+}
+
+
+async function fetchWeatherByCoords(lat, lon) {
+    try {
+        searchBtn.textContent = "Loading...";
+        cityName.textContent = "Locating world...";
+
+
+        const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`);
+        const weatherData = await response.json();
+
+
+        cityName.textContent = weatherData.name;
+        temp.textContent = `${Math.round(weatherData.main.temp)}°C`;
+        condition.textContent = weatherData.weather[0].description;
+        humidity.textContent = `${weatherData.main.humidity}%`;
+        wind.textContent = `${weatherData.wind.speed}m/s`;
+
+        const utcTime = Date.now() + (new Date().getTimezoneOffset() * 60000);
+        const cityTime = new Date(utcTime + weatherData.timezone * 1000);
+        localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        searchBtn.textContent = "Search";
+
+    } catch (error) {
+        console.error("Coords weather fetch failed:", error);
+        fetchWeather("Mumbai");
+    }
+}
 
 
 async function fetchSuggestions(query) {
@@ -158,4 +205,4 @@ function getWeather() {
 
 getWeather();
 
-
+getUserLocation();
