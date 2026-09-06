@@ -20,10 +20,17 @@
 
     <div class="search-box">
 
-      <input type="text" id="city-input" placeholder="Enter City Name">
+      <div class="input-wrapper">
+
+        <input type="text" id="city-input" placeholder="Enter City Name" autocomplete="off">
+        <ul id="suggestions-list" class="suggestions-list"></ul>
+
+      </div>
+
       <button id="search-btn">Search</button>
 
     </div>
+
 
     <div class="weather-card">
 

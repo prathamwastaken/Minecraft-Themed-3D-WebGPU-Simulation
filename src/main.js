@@ -9,10 +9,27 @@ const temp = document.getElementById('temp');
 const condition = document.getElementById('condition');
 const humidity = document.getElementById('humidity');
 const wind = document.getElementById('wind');
+const suggestionsList = document.getElementById('suggestions-list');
+let debounceTimer;
+
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+
 
 
 async function fetchWeather(city) {
     try {
+
+        searchBtn.textContent = "Loading...";
+        cityName.textContent = "Loading world...";
+        temp.textContent = "Cooking...";
+        condition.textContent = "Loading biome...";
+        humidity.textContent = "-";
+        wind.textContent = "-";
+        localTime.textContent = "--:--";
+
+        await sleep(1200);
 
         const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${cityInput.value}&appid=${API_KEY}&units=metric`);
 
@@ -35,11 +52,66 @@ async function fetchWeather(city) {
 
         localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+        searchBtn.textContent = "Search";
+
+
+
 
     } catch (error) {
         console.error(error);
+
+        cityName.textContent = "Unknown World!";
+        searchBtn.textContent = "Search";
+        temp.textContent = "-";
+        condition.textContent = "Error!";
+        humidity.textContent = "-";
+        wind.textContent = "-";
+        localTime.textContent = "--:--";
     }
 }
+
+
+
+async function fetchSuggestions(query) {
+    if (query.trim().length < 2) {
+        suggestionsList.innerHTML = '';
+        suggestionsList.style.display = 'none';
+        return;
+    }
+
+    try {
+        const response = await fetch(`https://api.openweathermap.org/geo/1.0/direct?q=${query}&limit=5&appid=${API_KEY}`);
+
+        const cities = await response.json();
+        suggestionsList.innerHTML = '';
+
+        if (cities.length === 0) {
+            suggestionsList.style.display = 'none';
+            return;
+        }
+
+
+        suggestionsList.style.display = 'block';
+
+        cities.forEach(city => {
+            const li = document.createElement('li');
+            const state = city.state ? `, ${city.state}` : '';
+            li.textContent = `${city.name}${state}, ${city.country}`;
+
+            li.addEventListener('click', () => {
+                cityInput.value = city.name;
+                suggestionsList.innerHTML = '';
+                suggestionsList.style.display = 'none';
+                fetchWeather(city.name);
+            });
+            suggestionsList.appendChild(li);
+        });
+    } catch (error) {
+        console.error("Failed to load suggestions:", error);
+    }
+}
+
+
 
 function getWeather() {
     searchBtn.addEventListener('click', () => {
@@ -51,6 +123,21 @@ function getWeather() {
             fetchWeather(cityInput.value);
         }
     })
+
+    cityInput.addEventListener('input', (e) => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            fetchSuggestions(e.target.value);
+        }, 300);
+    });
+
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.input-wrapper')) {
+            suggestionsList.style.display = 'none';
+        }
+    });
+
 };
 
 getWeather();
