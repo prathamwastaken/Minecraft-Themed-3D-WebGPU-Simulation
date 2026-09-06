@@ -193,11 +193,13 @@ h1 {
   z-index: -1;
   /* Puts canvas behind the UI */
   outline: none;
+
 }
 
 .app-container {
+  display: none;
+  /* Temporarily hidden to focus 100% on the 3D scene */
   position: relative;
   z-index: 1;
-  /* Sits on top of the 3D scene */
   pointer-events: auto;
 }
