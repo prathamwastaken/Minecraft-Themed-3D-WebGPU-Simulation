@@ -183,3 +183,21 @@ h1 {
   color: white;
   font-size: 18px;
 }
+
+#webGPU-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  /* Puts canvas behind the UI */
+  outline: none;
+}
+
+.app-container {
+  position: relative;
+  z-index: 1;
+  /* Sits on top of the 3D scene */
+  pointer-events: auto;
+}
