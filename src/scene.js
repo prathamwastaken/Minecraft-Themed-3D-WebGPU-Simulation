@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { add } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
 
 
@@ -327,12 +328,121 @@ export async function initScene() {
     clockGroup1.add(clockDial1); */
 
     // 4. Attach Clock to Left Hand
-    clockGroup1.position.set(0.35, -0.15, -0.6); // Sits right above the left hand
-    clockGroup1.rotation.set(0.1, 0.2, -0.2);     // Angled toward the player's eyes
+    clockGroup1.position.set(-0.35, -0.15, -0.6); // Left hand
+    clockGroup1.rotation.set(0.1, 0.2, -0.2);
     armsGroup.add(clockGroup1);
 
+    // ==========================================
+    // 🍎 2D VOXEL MATRIX GENERATOR DEMO
+    // ==========================================
+    function createVoxelModel(matrix, colorPalette, pixelSize = 0.02, depth = 0.03) {
+        const group = new THREE.Group();
+        const pixelGeometry = new THREE.BoxGeometry(pixelSize, pixelSize, depth);
 
+        const height = matrix.length;
+        const width = matrix[0].length;
+        const offsetX = (width * pixelSize) / 2;
+        const offsetY = (height * pixelSize) / 2;
 
+        for (let row = 0; row < height; row++) {
+            for (let col = 0; col < width; col++) {
+                const colorId = matrix[row][col];
+                if (colorId !== 0 && colorPalette[colorId]) {
+                    const pixel = new THREE.Mesh(pixelGeometry, colorPalette[colorId]);
+                    pixel.position.set(
+                        col * pixelSize - offsetX,
+                        (height - 1 - row) * pixelSize - offsetY,
+                        0
+                    );
+                    group.add(pixel);
+                }
+            }
+        }
+        return group;
+    }
+
+    // 1 = Wood Stem, 2 = Red Apple, 3 = White Highlight, 4 = Dark Shadow
+    const applePalette = {
+        1: new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.9 }),
+        2: new THREE.MeshStandardMaterial({ color: 0xd12323, roughness: 0.5 }),
+        3: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }),
+        4: new THREE.MeshStandardMaterial({ color: 0x7a1111, roughness: 0.7 })
+    };
+
+    const appleMatrix = [
+        [0, 0, 0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 0, 0, 0, 0],
+        [0, 2, 2, 2, 2, 2, 2, 0],
+        [2, 3, 2, 2, 2, 2, 2, 2],
+        [2, 3, 2, 2, 2, 2, 4, 2],
+        [2, 2, 2, 2, 2, 4, 4, 2],
+        [2, 2, 2, 2, 2, 4, 2, 2],
+        [0, 2, 2, 2, 2, 2, 2, 0],
+        [0, 0, 2, 2, 2, 2, 0, 0]
+    ];
+
+    const appleMesh = createVoxelModel(appleMatrix, applePalette, 0.025, 0.03);
+    appleMesh.position.set(0.35, -0.15, -0.6); // Right hand
+    appleMesh.rotation.set(0.1, -0.2, 0.2);
+    armsGroup.add(appleMesh);
+
+    // ==========================================
+    // ⏰ BLOCKBENCH CLOCK MODEL LOADER
+    // ==========================================
+    const gltfLoader = new GLTFLoader();
+    try {
+        const gltf = await gltfLoader.loadAsync('/3D models/Clock1.glb');
+        const customClock = gltf.scene;
+
+        // 1. Auto-center the model around its own geometric center
+        const box = new THREE.Box3().setFromObject(customClock);
+        const center = box.getCenter(new THREE.Vector3());
+        customClock.position.sub(center);
+
+        // 2. Put inside a holder group for clean positioning & scaling
+        const clockHolder = new THREE.Group();
+        clockHolder.add(customClock);
+
+        // 3. Scale down (Blockbench models are exported in 16-pixel units)
+        clockHolder.scale.set(0.35, 0.35, 0.35);
+
+        // 4. Place exactly in the center between left and right arms
+        clockHolder.position.set(0.85, -0.04, -0.85);
+        clockHolder.rotation.set(-3.14, 0.73, -3.01);
+
+        armsGroup.add(clockHolder);
+
+        // ==========================================
+        // 🕹️ TRANSFORM CONTROLS (3D Drag & Drop Gizmo)
+        // ==========================================
+        const transformControls = new TransformControls(camera, canvas);
+        transformControls.attach(clockHolder);
+        scene.add(transformControls.getHelper ? transformControls.getHelper() : transformControls);
+
+        // Disable OrbitControls while dragging gizmo
+        transformControls.addEventListener('dragging-changed', (event) => {
+            controls.enabled = !event.value;
+        });
+
+        // Print exact coordinates to console whenever you drag or rotate!
+        transformControls.addEventListener('objectChange', () => {
+            console.log(
+                `📍 clockHolder.position.set(${clockHolder.position.x.toFixed(2)}, ${clockHolder.position.y.toFixed(2)}, ${clockHolder.position.z.toFixed(2)});\n` +
+                `🔄 clockHolder.rotation.set(${clockHolder.rotation.x.toFixed(2)}, ${clockHolder.rotation.y.toFixed(2)}, ${clockHolder.rotation.z.toFixed(2)});`
+            );
+        });
+
+        // Hotkeys: T = Move, E = Rotate, S = Scale
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 't') transformControls.setMode('translate');
+            if (e.key === 'e') transformControls.setMode('rotate');
+            if (e.key === 's') transformControls.setMode('scale');
+        });
+
+        console.log("Clock1.glb loaded & centered successfully!", customClock);
+    } catch (err) {
+        console.error("Failed to load Clock1.glb:", err);
+    }
 
 }
 
