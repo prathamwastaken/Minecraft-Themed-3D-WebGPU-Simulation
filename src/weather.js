@@ -1,3 +1,5 @@
+import { setClockTimeTo } from "./scene";
+
 export function initWeatherApp() {
     getWeather();
     getUserLocation();
@@ -67,6 +69,8 @@ async function fetchWeather(city) {
         const utcTime = Date.now() + (new Date().getTimezoneOffset() * 60000)
 
         const cityTime = new Date(utcTime + weatherData.timezone * 1000);
+        // ⏰ Tell the 3D Clock to spin to this city's exact local time!
+        setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
 
         localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -107,6 +111,10 @@ async function fetchWeatherByCoords(lat, lon) {
 
         const utcTime = Date.now() + (new Date().getTimezoneOffset() * 60000);
         const cityTime = new Date(utcTime + weatherData.timezone * 1000);
+
+        // ⏰ Tell the 3D Clock to spin to this city's exact local time!
+        setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
+
         localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         searchBtn.textContent = "Search";

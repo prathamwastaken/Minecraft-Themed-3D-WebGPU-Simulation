@@ -4,6 +4,29 @@ import { TransformControls, TransformControlsGizmo } from 'three/addons/controls
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ThreeMFLoader } from 'three/examples/jsm/Addons.js';
 
+// shared clock animation state
+let activeMinuteHand = null;
+let activeHourHand = null;
+
+// angles (in radians)
+
+let currentMinuteAngle = 0;
+let targetMinuteAngle = 0;
+let startMinuteAngle = 0;
+
+let currentHourAngle = 0;
+let targetHourAngle = 0;
+let startHourAngle = 0;
+
+// Transition tracking
+let isTransitioning = false;
+let transitionProgress = 1.0; // 1.0 means arrived / not moving
+const TRANSITION_DURATION = 2.5; // Takes 2.5 seconds to travel to new time
+
+let lastSetHours = null;
+let lastSetMinutes = null;
+
+
 export async function initScene() {
     const canvas = document.getElementById('webGPU-canvas');
 
@@ -73,6 +96,57 @@ export async function initScene() {
     }
 
     // ==========================================
+    // 🔥 CAMPFIRE ON RIGHT LEDGE
+    // ==========================================
+    const campfireGroup = new THREE.Group();
+
+    // 1. Wood Logs Base (Dark Brown Oak Logs)
+    const logMaterial = new THREE.MeshStandardMaterial({ color: 0x4a3319, roughness: 0.95 });
+    const logGeom = new THREE.BoxGeometry(0.8, 0.15, 0.18);
+
+    // Two horizontal logs
+    const log1 = new THREE.Mesh(logGeom, logMaterial);
+    log1.position.set(0, 0.08, 0.25);
+    campfireGroup.add(log1);
+
+    const log2 = new THREE.Mesh(logGeom, logMaterial);
+    log2.position.set(0, 0.08, -0.25);
+    campfireGroup.add(log2);
+
+    // Two crossed vertical logs
+    const log3 = new THREE.Mesh(logGeom, logMaterial);
+    log3.rotation.y = Math.PI / 2;
+    log3.position.set(0.25, 0.15, 0);
+    campfireGroup.add(log3);
+
+    const log4 = new THREE.Mesh(logGeom, logMaterial);
+    log4.rotation.y = Math.PI / 2;
+    log4.position.set(-0.25, 0.15, 0);
+    campfireGroup.add(log4);
+
+    // 2. Glowing Fire Embers (Glowing Orange)
+    const emberMaterial = new THREE.MeshStandardMaterial({
+        color: 0xff4400,
+        emissive: 0xff6600,
+        emissiveIntensity: 2.0
+    });
+    const ember = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.35), emberMaterial);
+    ember.position.set(0, 0.18, 0);
+    campfireGroup.add(ember);
+
+    // 3. Place campfire on the right cliff ledge
+    campfireGroup.position.set(1.5, 0.5, 0.5);
+    scene.add(campfireGroup);
+
+    // Warm Amber Firelight
+    const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
+    campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
+    scene.add(campfireLight);
+
+
+
+
+    // ==========================================
     // 6. 🧤 STEVE'S FIRST-PERSON ARMS RIG
     // ==========================================
     const armGeometry = new THREE.BoxGeometry(0.25, 0.75, 0.25);
@@ -128,34 +202,53 @@ export async function initScene() {
     // ==========================================
 
 
-    let activeMinuteHand = null;
-    let activeHourHand = null;
-    let simulatedSeconds = 0;
     let lastTime = performance.now();
 
 
     renderer.setAnimationLoop((time) => {
-
-
         const now = time || performance.now();
         const delta = (now - lastTime) / 1000;
         lastTime = now;
 
-        simulatedSeconds += delta * 60;
+        // 🎬 If we are traveling to a new city time:
+        if (isTransitioning) {
+            // Advance progress from 0.0 to 1.0 over 2.5 seconds
+            transitionProgress += delta / TRANSITION_DURATION;
 
-        // 3. Rotate Minute Hand (360° every 3,600 clock seconds / 60 minutes)
-        if (activeMinuteHand) {
-            activeMinuteHand.rotation.z = (simulatedSeconds / 3600) * Math.PI * 2;
+
+            if (transitionProgress >= 1.0) {
+                transitionProgress = 1.0;
+                isTransitioning = false; // We arrived!
+            }
+
+            // 🌊 Smooth Sine Wave Easing (Ease In - Ease Out)
+            const ease = (1 - Math.cos(transitionProgress * Math.PI)) / 2;
+
+            // Smoothly interpolate angles from start to target
+            currentMinuteAngle = startMinuteAngle + (targetMinuteAngle - startMinuteAngle) * ease;
+            currentHourAngle = startHourAngle + (targetHourAngle - startHourAngle) * ease;
+
+            if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
+            if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
+        } else {
+            // ⏰ Real-time idle ticking!
+            currentMinuteAngle += (delta / 3600) * Math.PI * 2;
+            currentHourAngle += (delta / 43200) * Math.PI * 2;
+            if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
+            if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
         }
-        // 4. Rotate Hour Hand (360° every 43,200 clock seconds / 12 hours)
-        if (activeHourHand) {
-            activeHourHand.rotation.z = (simulatedSeconds / 43200) * Math.PI * 2;
-        }
+
+        // 🔥 Organic Firelight Flicker
+        const timeSec = (time || performance.now()) / 1000;
+        const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
+        campfireLight.intensity = Math.max(0.8, 2.5 + flicker);
 
 
         controls.update();
         renderer.render(scene, camera);
     });
+
+
 
     window.addEventListener('resize', () => {
         camera.aspect = window.innerWidth / window.innerHeight;
@@ -259,3 +352,36 @@ export async function initScene() {
 
 }
 
+export function setClockTimeTo(hours, minutes) {
+
+    // 🛑 If time is already the exact same, do nothing!
+    if (lastSetHours === hours && lastSetMinutes === minutes) {
+        return;
+    }
+    lastSetHours = hours;
+    lastSetMinutes = minutes;
+
+    // 1. Where should the hands point on a clock? (Between 0 and 2 * PI)
+    // Minute: (minutes / 60) * 360°
+    const desiredMinuteAngle = (minutes / 60) * Math.PI * 2;
+
+    // Hour: ((hours % 12 + minutes / 60) / 12) * 360°
+    const desiredHourAngle = (((hours % 12) + (minutes / 60)) / 12) * Math.PI * 2;
+
+    // 2. FORWARD-ONLY MATH (Never go backwards!)
+    // How far ahead is the target minute?
+    let minuteDiff = (desiredMinuteAngle - (currentMinuteAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    // Add 2 extra full spins (2 * Math.PI * 2) for a dramatic timelapse!
+    targetMinuteAngle = currentMinuteAngle + minuteDiff + (Math.PI * 4);
+
+    // How far ahead is the target hour?
+    let hourDiff = (desiredHourAngle - (currentHourAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    // The hour hand spins along with the minutes
+    targetHourAngle = currentHourAngle + hourDiff + (Math.PI * 2);
+
+    // 3. Save starting points and start the transition!
+    startMinuteAngle = currentMinuteAngle;
+    startHourAngle = currentHourAngle;
+    transitionProgress = 0.0; // Reset progress to 0%
+    isTransitioning = true;
+}
