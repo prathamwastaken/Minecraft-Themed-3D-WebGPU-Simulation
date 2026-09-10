@@ -27,6 +27,28 @@ let lastSetHours = null;
 let lastSetMinutes = null;
 
 
+// 🌌 Day / Night Sky & Lighting State
+let sceneRef = null;
+let sunLightRef = null;
+let ambientLightRef = null;
+let campfireLightRef = null;
+
+const DAY_SKY = new THREE.Color(0x87ceeb);       // Minecraft Sky Blue
+const NIGHT_SKY = new THREE.Color(0x080e1e);     // Deep Midnight Navy
+
+let startSkyColor = new THREE.Color(0x87ceeb);
+let targetSkyColor = new THREE.Color(0x87ceeb);
+
+let startSunIntensity = 1.4;
+let targetSunIntensity = 1.4;
+
+let startAmbientIntensity = 0.4;
+let targetAmbientIntensity = 0.4;
+
+let baseCampfireIntensity = 2.5;
+
+
+
 export async function initScene() {
     const canvas = document.getElementById('webGPU-canvas');
 
@@ -34,6 +56,8 @@ export async function initScene() {
     // 1. 🌌 SCENE & FOG
     // ==========================================
     const scene = new THREE.Scene();
+    sceneRef = scene;
+
     scene.background = new THREE.Color(0x87ceeb); // Minecraft Sky Blue
     scene.fog = new THREE.FogExp2(0x87ceeb, 0.04); // Atmospheric horizon fog
 
@@ -66,8 +90,12 @@ export async function initScene() {
     // ==========================================
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
     scene.add(ambientLight);
+    ambientLightRef = ambientLight;
+
+
 
     const sunLight = new THREE.DirectionalLight(0xfff4e5, 1.4);
+    sunLightRef = sunLight;
     sunLight.position.set(10, 20, 10);
     scene.add(sunLight);
 
@@ -140,6 +168,8 @@ export async function initScene() {
 
     // Warm Amber Firelight
     const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
+    campfireLightRef = campfireLight;
+
     campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
     scene.add(campfireLight);
 
@@ -215,7 +245,6 @@ export async function initScene() {
             // Advance progress from 0.0 to 1.0 over 2.5 seconds
             transitionProgress += delta / TRANSITION_DURATION;
 
-
             if (transitionProgress >= 1.0) {
                 transitionProgress = 1.0;
                 isTransitioning = false; // We arrived!
@@ -230,6 +259,20 @@ export async function initScene() {
 
             if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
             if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
+
+            // 🌅 Smoothly blend Sky & Fog Color
+            if (sceneRef) {
+                sceneRef.background.copy(startSkyColor).lerp(targetSkyColor, ease);
+                sceneRef.fog.color.copy(sceneRef.background);
+            }
+
+            // ☀️ Smoothly blend Sun & Ambient Intensity
+            if (sunLightRef) {
+                sunLightRef.intensity = startSunIntensity + (targetSunIntensity - startSunIntensity) * ease;
+            }
+            if (ambientLightRef) {
+                ambientLightRef.intensity = startAmbientIntensity + (targetAmbientIntensity - startAmbientIntensity) * ease;
+            }
         } else {
             // ⏰ Real-time idle ticking!
             currentMinuteAngle += (delta / 3600) * Math.PI * 2;
@@ -241,7 +284,8 @@ export async function initScene() {
         // 🔥 Organic Firelight Flicker
         const timeSec = (time || performance.now()) / 1000;
         const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
-        campfireLight.intensity = Math.max(0.8, 2.5 + flicker);
+        campfireLight.intensity = Math.max(0.4, baseCampfireIntensity + flicker);
+
 
 
         controls.update();
@@ -338,7 +382,7 @@ export async function initScene() {
             }
         })
 
-        transformGizmo.attach(clockHolder);
+        //transformGizmo.attach(clockHolder);
 
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
@@ -384,4 +428,26 @@ export function setClockTimeTo(hours, minutes) {
     startHourAngle = currentHourAngle;
     transitionProgress = 0.0; // Reset progress to 0%
     isTransitioning = true;
+
+    // ☀️ Detect if the destination city is in Day or Night (6 AM to 6 PM = Day)
+    const isNight = hours < 6 || hours >= 18;
+
+    // Set target colors and lighting
+    if (isNight) {
+        targetSkyColor.copy(NIGHT_SKY);
+        targetSunIntensity = 0.15;        // Dim moonlight
+        targetAmbientIntensity = 0.1;    // Dark night ambient
+        baseCampfireIntensity = 3.2;     // 🔥 Campfire roars brightly in the dark!
+    } else {
+        targetSkyColor.copy(DAY_SKY);
+        targetSunIntensity = 1.4;         // Bright golden sun
+        targetAmbientIntensity = 0.4;    // Soft daylight ambient
+        baseCampfireIntensity = 1.2;     // Subtle daylight embers
+    }
+
+    // Remember where we started from
+    if (sceneRef) startSkyColor.copy(sceneRef.background);
+    if (sunLightRef) startSunIntensity = sunLightRef.intensity;
+    if (ambientLightRef) startAmbientIntensity = ambientLightRef.intensity;
+
 }
