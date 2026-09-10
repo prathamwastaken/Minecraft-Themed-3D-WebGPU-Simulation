@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { TransformControls, TransformControlsGizmo } from 'three/addons/controls/TransformControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ThreeMFLoader } from 'three/examples/jsm/Addons.js';
 
 export async function initScene() {
     const canvas = document.getElementById('webGPU-canvas');
@@ -22,8 +23,9 @@ export async function initScene() {
         0.1,
         1000
     );
-    camera.position.set(0, 1.6, 2.5); // Eye height at 1.6 blocks
+    camera.position.set(0, 1.7, 2.5); // Eye height at 1.6 blocks
     camera.rotation.x = -0.1;
+
 
     // ==========================================
     // 3. 🎨 WEBGPU RENDERER
@@ -124,27 +126,32 @@ export async function initScene() {
     // ==========================================
     // 8. 🔄 RENDER LOOP & RESIZE
     // ==========================================
+
+
     let activeMinuteHand = null;
     let activeHourHand = null;
     let simulatedSeconds = 0;
     let lastTime = performance.now();
 
+
     renderer.setAnimationLoop((time) => {
+
+
         const now = time || performance.now();
         const delta = (now - lastTime) / 1000;
         lastTime = now;
 
-        // ⏩ 1 second real-time = 10 seconds clock-time
-        simulatedSeconds += delta * 10;
+        simulatedSeconds += delta * 60;
 
+        // 3. Rotate Minute Hand (360° every 3,600 clock seconds / 60 minutes)
         if (activeMinuteHand) {
-            // Minute hand completes 360° clockwise every 3,600 clock-seconds (60 minutes)
-            activeMinuteHand.rotation.z = (simulatedSeconds / 36) * Math.PI * 2;
+            activeMinuteHand.rotation.z = (simulatedSeconds / 3600) * Math.PI * 2;
         }
+        // 4. Rotate Hour Hand (360° every 43,200 clock seconds / 12 hours)
         if (activeHourHand) {
-            // Hour hand completes 360° clockwise every 43,200 clock-seconds (12 hours)
-            activeHourHand.rotation.z = (simulatedSeconds / 432) * Math.PI * 2;
+            activeHourHand.rotation.z = (simulatedSeconds / 43200) * Math.PI * 2;
         }
+
 
         controls.update();
         renderer.render(scene, camera);
@@ -156,106 +163,99 @@ export async function initScene() {
         renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // ==========================================
-    // 9. 🔄 Gizmo controls
-    // ==========================================
-
-    const transformGizmo = new TransformControls(camera, renderer.domElement);
-
-    let myTargetMesh = leftArm;
-    let myTargetMesh1 = rightArm;
-    //transformGizmo.attach(myTargetMesh);
-    //transformGizmo.attach(myTargetMesh1);
-
-    scene.add(transformGizmo.getHelper ? transformGizmo.getHelper() : transformGizmo);
-
-
-    transformGizmo.addEventListener('dragging-changed', (e) => {
-        controls.enabled = !e.value;
-    });
-
-
-    window.addEventListener('keydown', (e) => {
-        const key = e.key.toLowerCase();
-        if (key === 't') transformGizmo.setMode('translate');
-        if (key === 'e') transformGizmo.setMode('rotate');
-        if (key === 's') transformGizmo.setMode('scale');
-    });
-
-    transformGizmo.addEventListener('objectChange', () => {
-        const target = transformGizmo.object;
-        if (target) {
-            console.log(
-                `position.set(${target.position.x.toFixed(2)}, ${target.position.y.toFixed(2)}, ${target.position.z.toFixed(2)});\n` +
-                `rotation.set(${target.rotation.x.toFixed(2)}, ${target.rotation.y.toFixed(2)}, ${target.rotation.z.toFixed(2)});\n` +
-                `scale.set(${target.scale.x.toFixed(2)}, ${target.scale.y.toFixed(2)}, ${target.scale.z.toFixed(2)});`
-            );
-        }
-    });
-
-    // 1. Create the GLTF Loader
-    const gltfLoader = new GLTFLoader();
+    const ModelLoader = new GLTFLoader();
 
     try {
-        // 2. Load your new model from the public folder
-        const gltf = await gltfLoader.loadAsync('/3D models/MinecraftClock NEW .gltf');
-        const clock = gltf.scene;
+        const gltf = await ModelLoader.loadAsync('/3D models/MinecraftClock NEW .gltf');
 
-        // 🧱 Force crisp Minecraft pixel filtering and completely disable mipmaps on all model textures
-        clock.traverse((child) => {
-            if (child.isMesh && child.material) {
-                const materials = Array.isArray(child.material) ? child.material : [child.material];
-                materials.forEach((mat) => {
-                    ['map', 'alphaMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'].forEach((slot) => {
-                        if (mat[slot]) {
-                            mat[slot].generateMipmaps = false;
-                            mat[slot].minFilter = THREE.NearestFilter;
-                            mat[slot].magFilter = THREE.NearestFilter;
-                            mat[slot].needsUpdate = true;
-                        }
-                    });
-                });
+        const clockModel = gltf.scene;
+
+
+        console.log(`Model added successfully`, clockModel);
+        clockModel.traverse((child) => {
+            if (child.isMesh && child.material && child.material.map) {
+                child.material.map.magFilter = THREE.NearestFilter;
+                child.material.map.minFilter = THREE.NearestFilter;
+                child.material.map.generateMipmaps = false;
+                child.material.map.needsUpdate = true;
             }
         });
 
-        // 🕒 Access the 3D Hour & Minute hands
-        const minuteHand = clock.getObjectByName('minute_hand');
-        const hourHand = clock.getObjectByName('hour_hand');
+        const minuteHand = clockModel.getObjectByProperty('name', "minute_hand");
+        const hourHand = clockModel.getObjectByProperty('name', "hour_hand");
+        console.log(`minute hand is found`, minuteHand);
+        console.log(`hour hand is found`, hourHand);
+
+        const box = new THREE.Box3().setFromObject(clockModel);
+        console.log(`Box from clock model is`, box);
+
+        const center = box.getCenter(new THREE.Vector3());
+        clockModel.position.sub(center);
+
+
+        const clockHolder = new THREE.Group();
+
+        clockHolder.add(clockModel);
+
+        clockHolder.scale.set(0.41, 0.55, 0.42);
+
+        clockHolder.position.set(-0.77, 0.04, -0.80);
+        clockHolder.rotation.set(-3.03, -0.61, -3.06);
+        // 5. Parent it to Steve's arms!
+        armsGroup.add(clockHolder);
+
+
+        const transformGizmo = new TransformControls(camera, renderer.domElement);
+
+        scene.add(transformGizmo.getHelper ? transformGizmo.getHelper() : transformGizmo);
+
+        transformGizmo.addEventListener('dragging-changed', (e) => {
+            controls.enabled = !e.value
+        });
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+
+            if (key === 't') {
+                transformGizmo.setMode('translate');
+            }
+
+            if (key === 'e') {
+                transformGizmo.setMode('rotate');
+            }
+
+            if (key === 's') {
+                transformGizmo.setMode('scale');
+            }
+        });
+
+
+        transformGizmo.addEventListener('objectChange', () => {
+            const target = transformGizmo.object;
+
+            if (target) {
+                console.log(
+                    `position.set(${target.position.x.toFixed(2)}, ${target.position.y.toFixed(2)}, ${target.position.z.toFixed(2)}); \n` +
+
+                    `rotation.set(${target.rotation.x.toFixed(2)}, ${target.rotation.y.toFixed(2)}, ${target.rotation.z.toFixed(2)}); \n` +
+
+                    `scale.set(${target.scale.x.toFixed(2)}, ${target.scale.y.toFixed(2)}, ${target.scale.z.toFixed(2)});`
+
+                );
+            }
+        })
+
+        transformGizmo.attach(clockHolder);
 
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
 
-        console.log("MinecraftClock NEW loaded!", { minuteHand, hourHand });
-
-        // 3. Auto-center the model's pivot
-        const box = new THREE.Box3().setFromObject(clock);
-        const center = box.getCenter(new THREE.Vector3());
-        clock.position.sub(center);
-
-        // 4. Put inside a holder group for scaling & clean positioning
-        const clockHolder = new THREE.Group();
-        clockHolder.add(clock);
-        clockHolder.scale.set(0.41, 0.55, 0.42);
-
-        // 5. Initial position in the Left Hand
-        clockHolder.position.set(-0.73, -0.04, -0.75);
-        clockHolder.rotation.set(-3.03, -0.61, -3.06);
-
-        armsGroup.add(clockHolder);
-
-        // 6. 🕹️ Gizmo detached for clean view
-        //transformGizmo.attach(clockHolder);
-
-        console.log("MinecraftClock NEW loaded successfully!");
 
     } catch (error) {
-        console.error("Error loading clock model:", error);
+        console.error(`failed to add the model`, error);
     }
 
 
 
-
-
 }
-
 
