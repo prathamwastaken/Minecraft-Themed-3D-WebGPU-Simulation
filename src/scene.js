@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls, TransformControlsGizmo } from 'three/addons/controls/TransformControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ThreeMFLoader } from 'three/examples/jsm/Addons.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 // shared clock animation state
 let activeMinuteHand = null;
@@ -59,19 +59,19 @@ export async function initScene() {
     sceneRef = scene;
 
     scene.background = new THREE.Color(0x87ceeb); // Minecraft Sky Blue
-    scene.fog = new THREE.FogExp2(0x87ceeb, 0.04); // Atmospheric horizon fog
+    scene.fog = new THREE.Fog(0x87ceeb, 50, 380); // Natural BSL-shader atmospheric horizon haze
 
     // ==========================================
     // 2. 🎥 CAMERA (First-Person Eyes)
     // ==========================================
     const camera = new THREE.PerspectiveCamera(
-        75,
+        95,
         window.innerWidth / window.innerHeight,
         0.1,
         1000
     );
-    camera.position.set(0, 1.7, 2.5); // Eye height at 1.6 blocks
-    camera.rotation.x = -0.1;
+    camera.position.set(-0.36, 1.72, -3.39); // Exact eye height & calibrated ledge position
+    camera.lookAt(9.94, 1.03, -3.66);       // Look towards calibrated horizon target
 
 
     // ==========================================
@@ -99,72 +99,9 @@ export async function initScene() {
     sunLight.position.set(10, 20, 10);
     scene.add(sunLight);
 
-    // ==========================================
-    // 5. 🏔️ MOUNTAIN CLIFF LEDGE
-    // ==========================================
-    const blockGeometry = new THREE.BoxGeometry(1, 1, 1);
-    const grassMaterial = new THREE.MeshStandardMaterial({ color: 0x5b8c32, roughness: 0.9 });
-    const dirtMaterial = new THREE.MeshStandardMaterial({ color: 0x866043, roughness: 1.0 });
-    const stoneMaterial = new THREE.MeshStandardMaterial({ color: 0x737373, roughness: 0.8 });
+    // (5x5 Greybox blocks replaced with real 3D Minecraft Mountain Landscape GLB)
 
-    function createBlock(x, y, z, material) {
-        const block = new THREE.Mesh(blockGeometry, material);
-        block.position.set(x, y, z);
-        scene.add(block);
-        return block;
-    }
-
-    // Build 5x5 Cliff Platform
-    for (let x = -2; x <= 2; x++) {
-        for (let z = -2; z <= 2; z++) {
-            createBlock(x, 0, z, grassMaterial);    // Top Grass (Y = 0)
-            createBlock(x, -1, z, dirtMaterial);   // Middle Dirt (Y = -1)
-            createBlock(x, -2, z, stoneMaterial);  // Bottom Stone (Y = -2)
-        }
-    }
-
-    // ==========================================
-    // 🔥 CAMPFIRE ON RIGHT LEDGE
-    // ==========================================
-    const campfireGroup = new THREE.Group();
-
-    // 1. Wood Logs Base (Dark Brown Oak Logs)
-    const logMaterial = new THREE.MeshStandardMaterial({ color: 0x4a3319, roughness: 0.95 });
-    const logGeom = new THREE.BoxGeometry(0.8, 0.15, 0.18);
-
-    // Two horizontal logs
-    const log1 = new THREE.Mesh(logGeom, logMaterial);
-    log1.position.set(0, 0.08, 0.25);
-    campfireGroup.add(log1);
-
-    const log2 = new THREE.Mesh(logGeom, logMaterial);
-    log2.position.set(0, 0.08, -0.25);
-    campfireGroup.add(log2);
-
-    // Two crossed vertical logs
-    const log3 = new THREE.Mesh(logGeom, logMaterial);
-    log3.rotation.y = Math.PI / 2;
-    log3.position.set(0.25, 0.15, 0);
-    campfireGroup.add(log3);
-
-    const log4 = new THREE.Mesh(logGeom, logMaterial);
-    log4.rotation.y = Math.PI / 2;
-    log4.position.set(-0.25, 0.15, 0);
-    campfireGroup.add(log4);
-
-    // 2. Glowing Fire Embers (Glowing Orange)
-    const emberMaterial = new THREE.MeshStandardMaterial({
-        color: 0xff4400,
-        emissive: 0xff6600,
-        emissiveIntensity: 2.0
-    });
-    const ember = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.35), emberMaterial);
-    ember.position.set(0, 0.18, 0);
-    campfireGroup.add(ember);
-
-    // 3. Place campfire on the right cliff ledge
-    campfireGroup.position.set(1.5, 0.5, 0.5);
-    scene.add(campfireGroup);
+    // Warm Amber Firelight (Positioned dynamically at the 3D Campfire mesh)
 
     // Warm Amber Firelight
     const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
@@ -210,20 +147,45 @@ export async function initScene() {
     // ==========================================
     // 7. 🎮 CONTROLS & HOTKEYS
     // ==========================================
-    const axesHelper = new THREE.AxesHelper(5);
-    scene.add(axesHelper);
 
-    const gridHelper = new THREE.GridHelper(10, 10);
-    scene.add(gridHelper);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(9.94, 1.03, -3.66);
     controls.enableDamping = true;
-    controls.autoRotate = false;
-    controls.autoRotateSpeed = 0.8;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI; // Full free rotation
+    controls.saveState();
+
+    function logCameraCoords() {
+        const radToDeg = (rad) => (rad * (180 / Math.PI)).toFixed(1);
+        console.log(
+            `\n================= 📸 CAMERA & ANGLES =================\n` +
+            `// 📍 1. Position & Target (Orbit / LookAt):\n` +
+            `camera.position.set(${camera.position.x.toFixed(2)}, ${camera.position.y.toFixed(2)}, ${camera.position.z.toFixed(2)});\n` +
+            `controls.target.set(${controls.target.x.toFixed(2)}, ${controls.target.y.toFixed(2)}, ${controls.target.z.toFixed(2)});\n` +
+            `\n// 🔄 2. Exact Rotation Angles (Euler):\n` +
+            `camera.rotation.set(${camera.rotation.x.toFixed(3)}, ${camera.rotation.y.toFixed(3)}, ${camera.rotation.z.toFixed(3)});\n` +
+            `// (In Degrees -> Pitch: ${radToDeg(camera.rotation.x)}°, Yaw: ${radToDeg(camera.rotation.y)}°, Roll: ${radToDeg(camera.rotation.z)}°)\n` +
+            `\n// 🔍 3. Field of View:\n` +
+            `camera.fov = ${camera.fov.toFixed(1)};\n` +
+            `======================================================\n`
+        );
+    }
+
+    // Auto-log to console whenever the user finishes moving / rotating the camera
+    controls.addEventListener('end', logCameraCoords);
 
     window.addEventListener('keydown', (e) => {
         const key = e.key.toLowerCase();
-        if (key === 'r') controls.reset();
+        if (key === 'r') {
+            camera.position.set(-0.36, 1.72, -3.39);
+            controls.target.set(9.94, 1.03, -3.66);
+            controls.reset();
+            logCameraCoords();
+        }
+        if (key === 'c') {
+            logCameraCoords();
+        }
         if (key === 'a') controls.autoRotate = !controls.autoRotate;
     });
 
@@ -300,7 +262,96 @@ export async function initScene() {
         renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('/draco/');
+
     const ModelLoader = new GLTFLoader();
+    ModelLoader.setDRACOLoader(dracoLoader);
+
+    // 🏔️ Load Real Minecraft Mountain Landscape
+    try {
+        console.log('Loading 3D Mountain Landscape...');
+        const landscapeGltf = await ModelLoader.loadAsync('/3D models/mountain_landscape.glb');
+        const landscapeModel = landscapeGltf.scene;
+
+        // Position landscape so Steve's cliff viewpoint (-960.5, 74.0, 77.62 in Blender) sits at (0, 0, 0)
+        // Blender to glTF maps: X -> X, Z -> Y, Y -> -Z
+        landscapeModel.position.set(960.5, -76.0, 74.0);
+
+        // Apply crisp pixel-art filtering and alpha cutout across all terrain block textures
+        landscapeModel.traverse((child) => {
+            const childName = (child.name || '').toLowerCase();
+
+            // 🌿 1. Performance: Hide distant 2D ground litter & plains grass billboards
+            if (
+                childName.includes('short_grass') ||
+                childName.includes('tall_grass') ||
+                childName.includes('leaf_litter') ||
+                childName.includes('wildflowers')
+            ) {
+                child.visible = false;
+                return;
+            }
+
+            if (child.isMesh && child.material) {
+                const mats = Array.isArray(child.material) ? child.material : [child.material];
+                mats.forEach((mat) => {
+                    const matName = (mat.name || '').toLowerCase();
+                    const combined = childName + ' ' + matName;
+
+                    if (mat.map) {
+                        mat.map.magFilter = THREE.NearestFilter;
+                        mat.map.minFilter = THREE.NearestFilter;
+                        mat.map.generateMipmaps = false;
+                        mat.map.needsUpdate = true;
+                    }
+
+                    // 🌸 2. Foreground Cherry Tree & Petals: Crisp Alpha Cutout
+                    if (
+                        combined.includes('cherry') ||
+                        combined.includes('pink_petals') ||
+                        combined.includes('fire')
+                    ) {
+                        mat.transparent = true;
+                        mat.alphaTest = 0.2;
+                        mat.depthWrite = true;
+                        mat.side = THREE.DoubleSide;
+                        mat.needsUpdate = true;
+                    } else {
+                        // 🌲 3. Distant Forest Trees (Oak, Birch, Spruce, Acacia): Solid Opaque for maximum GPU Early-Z Performance
+                        mat.transparent = false;
+                        mat.depthWrite = true;
+                        mat.side = THREE.FrontSide;
+                        mat.needsUpdate = true;
+                    }
+
+                    // 🔥 4. Campfire Fire Emissive Glow
+                    if (combined.includes('fire') && !combined.includes('bush')) {
+                        mat.emissive = new THREE.Color(0xff5500);
+                        mat.emissiveIntensity = 2.5;
+                        mat.transparent = true;
+                        mat.alphaTest = 0.1;
+                        mat.side = THREE.DoubleSide;
+                        mat.needsUpdate = true;
+                    }
+                });
+            }
+        });
+
+        // Attach campfire light right above the real 3D campfire mesh
+        const campfireMesh = landscapeModel.getObjectByName('Campfire__4') || landscapeModel.getObjectByName('Campfire');
+        if (campfireMesh && campfireLightRef) {
+            const cfBox = new THREE.Box3().setFromObject(campfireMesh);
+            const cfCenter = cfBox.getCenter(new THREE.Vector3());
+            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
+            console.log('Placed Campfire PointLight directly at:', cfCenter);
+        }
+
+        scene.add(landscapeModel);
+        console.log('Mountain landscape added to scene successfully!', landscapeModel);
+    } catch (err) {
+        console.error('Failed to load mountain landscape:', err);
+    }
 
     try {
         const gltf = await ModelLoader.loadAsync('/3D models/MinecraftClock NEW .gltf');
