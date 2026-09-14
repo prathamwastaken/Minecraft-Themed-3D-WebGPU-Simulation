@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls, TransformControlsGizmo } from 'three/addons/controls/TransformControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import Stats from 'three/addons/libs/stats.module.js';
 
 // shared clock animation state
 let activeMinuteHand = null;
@@ -59,19 +60,18 @@ export async function initScene() {
     sceneRef = scene;
 
     scene.background = new THREE.Color(0x87ceeb); // Minecraft Sky Blue
-    scene.fog = new THREE.Fog(0x87ceeb, 50, 380); // Natural BSL-shader atmospheric horizon haze
 
     // ==========================================
     // 2. 🎥 CAMERA (First-Person Eyes)
     // ==========================================
     const camera = new THREE.PerspectiveCamera(
-        95,
+        80.0,
         window.innerWidth / window.innerHeight,
         0.1,
         1000
     );
-    camera.position.set(-0.36, 1.72, -3.39); // Exact eye height & calibrated ledge position
-    camera.lookAt(9.94, 1.03, -3.66);       // Look towards calibrated horizon target
+    camera.position.set(-1.35, 1.98, -3.40); // Exact calibrated position
+    camera.lookAt(9.79, 1.23, -4.23);       // Look towards calibrated horizon target
 
 
     // ==========================================
@@ -82,8 +82,17 @@ export async function initScene() {
         antialias: true
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     await renderer.init();
+
+    // ⏱️ Temporary Top-Right FPS Meter
+    const stats = new Stats();
+    stats.dom.style.left = 'auto';
+    stats.dom.style.right = '16px';
+    stats.dom.style.top = '16px';
+    stats.dom.style.zIndex = '9999';
+    stats.dom.style.position = 'fixed';
+    document.body.appendChild(stats.dom);
 
     // ==========================================
     // 4. ☀️ LIGHTING
@@ -140,7 +149,8 @@ export async function initScene() {
 
 
 
-    // Attach arms to camera & add camera to scene
+    // Attach arms to camera & add camera to scene (hidden for unobstructed vista view)
+    armsGroup.visible = false;
     camera.add(armsGroup);
     scene.add(camera);
 
@@ -150,7 +160,7 @@ export async function initScene() {
 
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(9.94, 1.03, -3.66);
+    controls.target.set(9.79, 1.23, -4.23);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
     controls.maxPolarAngle = Math.PI; // Full free rotation
@@ -222,10 +232,10 @@ export async function initScene() {
             if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
             if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
 
-            // 🌅 Smoothly blend Sky & Fog Color
+            // 🌅 Smoothly blend Sky Color
             if (sceneRef) {
                 sceneRef.background.copy(startSkyColor).lerp(targetSkyColor, ease);
-                sceneRef.fog.color.copy(sceneRef.background);
+                if (sceneRef.fog) sceneRef.fog.color.copy(sceneRef.background);
             }
 
             // ☀️ Smoothly blend Sun & Ambient Intensity
@@ -252,6 +262,7 @@ export async function initScene() {
 
         controls.update();
         renderer.render(scene, camera);
+        stats.update();
     });
 
 
@@ -262,96 +273,19 @@ export async function initScene() {
         renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    rendererRef = renderer;
+
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath('/draco/');
 
     const ModelLoader = new GLTFLoader();
     ModelLoader.setDRACOLoader(dracoLoader);
+    ModelLoaderRef = ModelLoader;
 
-    // 🏔️ Load Real Minecraft Mountain Landscape
-    try {
-        console.log('Loading 3D Mountain Landscape...');
-        const landscapeGltf = await ModelLoader.loadAsync('/3D models/mountain_landscape.glb');
-        const landscapeModel = landscapeGltf.scene;
+    // Load initial tier (defaults to 'low' for instant 60fps, user can switch to medium/ultra)
+    const initialTier = localStorage.getItem('mc_render_tier') || 'low';
+    await switchLandscapeTier(initialTier);
 
-        // Position landscape so Steve's cliff viewpoint (-960.5, 74.0, 77.62 in Blender) sits at (0, 0, 0)
-        // Blender to glTF maps: X -> X, Z -> Y, Y -> -Z
-        landscapeModel.position.set(960.5, -76.0, 74.0);
-
-        // Apply crisp pixel-art filtering and alpha cutout across all terrain block textures
-        landscapeModel.traverse((child) => {
-            const childName = (child.name || '').toLowerCase();
-
-            // 🌿 1. Performance: Hide distant 2D ground litter & plains grass billboards
-            if (
-                childName.includes('short_grass') ||
-                childName.includes('tall_grass') ||
-                childName.includes('leaf_litter') ||
-                childName.includes('wildflowers')
-            ) {
-                child.visible = false;
-                return;
-            }
-
-            if (child.isMesh && child.material) {
-                const mats = Array.isArray(child.material) ? child.material : [child.material];
-                mats.forEach((mat) => {
-                    const matName = (mat.name || '').toLowerCase();
-                    const combined = childName + ' ' + matName;
-
-                    if (mat.map) {
-                        mat.map.magFilter = THREE.NearestFilter;
-                        mat.map.minFilter = THREE.NearestFilter;
-                        mat.map.generateMipmaps = false;
-                        mat.map.needsUpdate = true;
-                    }
-
-                    // 🌸 2. Foreground Cherry Tree & Petals: Crisp Alpha Cutout
-                    if (
-                        combined.includes('cherry') ||
-                        combined.includes('pink_petals') ||
-                        combined.includes('fire')
-                    ) {
-                        mat.transparent = true;
-                        mat.alphaTest = 0.2;
-                        mat.depthWrite = true;
-                        mat.side = THREE.DoubleSide;
-                        mat.needsUpdate = true;
-                    } else {
-                        // 🌲 3. Distant Forest Trees (Oak, Birch, Spruce, Acacia): Solid Opaque for maximum GPU Early-Z Performance
-                        mat.transparent = false;
-                        mat.depthWrite = true;
-                        mat.side = THREE.FrontSide;
-                        mat.needsUpdate = true;
-                    }
-
-                    // 🔥 4. Campfire Fire Emissive Glow
-                    if (combined.includes('fire') && !combined.includes('bush')) {
-                        mat.emissive = new THREE.Color(0xff5500);
-                        mat.emissiveIntensity = 2.5;
-                        mat.transparent = true;
-                        mat.alphaTest = 0.1;
-                        mat.side = THREE.DoubleSide;
-                        mat.needsUpdate = true;
-                    }
-                });
-            }
-        });
-
-        // Attach campfire light right above the real 3D campfire mesh
-        const campfireMesh = landscapeModel.getObjectByName('Campfire__4') || landscapeModel.getObjectByName('Campfire');
-        if (campfireMesh && campfireLightRef) {
-            const cfBox = new THREE.Box3().setFromObject(campfireMesh);
-            const cfCenter = cfBox.getCenter(new THREE.Vector3());
-            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
-            console.log('Placed Campfire PointLight directly at:', cfCenter);
-        }
-
-        scene.add(landscapeModel);
-        console.log('Mountain landscape added to scene successfully!', landscapeModel);
-    } catch (err) {
-        console.error('Failed to load mountain landscape:', err);
-    }
 
     try {
         const gltf = await ModelLoader.loadAsync('/3D models/MinecraftClock NEW .gltf');
@@ -502,3 +436,130 @@ export function setClockTimeTo(hours, minutes) {
     if (ambientLightRef) startAmbientIntensity = ambientLightRef.intensity;
 
 }
+
+// 🎨 Configure crisp Minecraft materials & alpha cutout
+function applyMinecraftMaterials(landscapeModel) {
+    landscapeModel.traverse((child) => {
+        const childName = (child.name || '').toLowerCase();
+
+        if (childName.includes('leaf_litter')) {
+            child.visible = false;
+            return;
+        }
+
+        if (child.isMesh && child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((mat) => {
+                const matName = (mat.name || '').toLowerCase();
+                const combined = childName + ' ' + matName;
+
+                if (mat.map) {
+                    mat.map.generateMipmaps = true;
+                    mat.map.magFilter = THREE.NearestFilter;
+                    mat.map.minFilter = THREE.NearestMipmapLinearFilter;
+                    mat.map.needsUpdate = true;
+                }
+
+                if (combined.includes('water')) {
+                    mat.transparent = true;
+                    mat.opacity = 0.88;
+                    mat.depthWrite = true;
+                    mat.side = THREE.DoubleSide;
+                    mat.roughness = 0.15;
+                    mat.metalness = 0.1;
+                    mat.needsUpdate = true;
+                } else if (
+                    combined.includes('grass') ||
+                    combined.includes('flower') ||
+                    combined.includes('dandelion') ||
+                    combined.includes('poppy') ||
+                    combined.includes('fern') ||
+                    combined.includes('bush') ||
+                    combined.includes('foliage') ||
+                    combined.includes('wildflower') ||
+                    combined.includes('cherry') ||
+                    combined.includes('pink_petals') ||
+                    combined.includes('fire')
+                ) {
+                    mat.transparent = true;
+                    mat.alphaTest = 0.5;
+                    mat.depthWrite = true;
+                    mat.side = THREE.DoubleSide;
+                    mat.needsUpdate = true;
+                } else {
+                    mat.transparent = false;
+                    mat.depthWrite = true;
+                    mat.depthTest = true;
+                    mat.side = THREE.FrontSide;
+                    mat.needsUpdate = true;
+                }
+
+                if (combined.includes('fire') && !combined.includes('bush')) {
+                    mat.emissive = new THREE.Color(0xff5500);
+                    mat.emissiveIntensity = 2.5;
+                    mat.transparent = true;
+                    mat.alphaTest = 0.1;
+                    mat.side = THREE.DoubleSide;
+                    mat.needsUpdate = true;
+                }
+            });
+        }
+    });
+}
+
+// ⚙️ Graphics & Render Distance Quality Switcher
+let currentLandscapeModel = null;
+let rendererRef = null;
+let ModelLoaderRef = null;
+
+export async function switchLandscapeTier(tier) {
+    if (!sceneRef || !ModelLoaderRef) return;
+    localStorage.setItem('mc_render_tier', tier);
+
+    let modelPath = '/3D models/mountain_landscape_low.glb';
+    let pixelRatio = 1.0;
+
+    if (tier === 'medium') {
+        modelPath = '/3D models/mountain_landscape.glb';
+        pixelRatio = 1.15;
+    } else if (tier === 'ultra') {
+        modelPath = '/3D models/mountain_landscape_ultra.glb';
+        pixelRatio = 1.25;
+    }
+
+    if (rendererRef) {
+        rendererRef.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
+    }
+
+    console.log(`Loading graphics tier "${tier}" from ${modelPath}...`);
+
+    try {
+        const gltf = await ModelLoaderRef.loadAsync(modelPath);
+        const newModel = gltf.scene;
+        newModel.position.set(960.5, -76.0, 74.0);
+
+        applyMinecraftMaterials(newModel);
+
+        if (currentLandscapeModel) {
+            sceneRef.remove(currentLandscapeModel);
+            currentLandscapeModel.traverse((c) => {
+                if (c.geometry) c.geometry.dispose();
+            });
+        }
+
+        currentLandscapeModel = newModel;
+        sceneRef.add(newModel);
+
+        const campfireMesh = newModel.getObjectByName('Campfire__4') || newModel.getObjectByName('Campfire');
+        if (campfireMesh && campfireLightRef) {
+            const cfBox = new THREE.Box3().setFromObject(campfireMesh);
+            const cfCenter = cfBox.getCenter(new THREE.Vector3());
+            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
+        }
+
+        console.log(`Graphics tier "${tier}" applied successfully!`);
+    } catch (err) {
+        console.error('Failed to load graphics tier:', err);
+    }
+}
+

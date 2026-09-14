@@ -17,6 +17,16 @@
 
   <canvas id="webGPU-canvas"></canvas>
 
+  <!-- 🎮 Floating Minecraft HUD & Video Settings -->
+  <div class="hud-bar">
+    <div class="tier-pill-group">
+      <button class="hud-btn" id="tier-low" data-tier="low">⚡ Fast (8c)</button>
+      <button class="hud-btn" id="tier-medium" data-tier="medium">🌲 Balanced (16c)</button>
+      <button class="hud-btn" id="tier-ultra" data-tier="ultra">🏔️ Max (32c+)</button>
+    </div>
+    <button class="hud-weather-btn" id="toggle-weather-ui">📜 Weather</button>
+  </div>
+
   <main class="app-container">
 
     <h1>Weather</h1>
@@ -60,6 +70,16 @@
 
       </div>
 
+    </div>
+
+    <!-- 🎮 Video Settings: Render Distance & Graphics Tier -->
+    <div class="render-settings-card">
+      <div class="settings-title">Render Distance (Chunks)</div>
+      <div class="tier-buttons">
+        <button class="tier-btn" id="tier-low" data-tier="low">⚡ Fast (8c)</button>
+        <button class="tier-btn" id="tier-medium" data-tier="medium">🌲 Balanced (16c)</button>
+        <button class="tier-btn" id="tier-ultra" data-tier="ultra">🏔️ Max (32c+)</button>
+      </div>
     </div>
 
   </main>
