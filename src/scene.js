@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls, TransformControlsGizmo } from 'three/addons/controls/TransformControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import Stats from 'three/addons/libs/stats.module.js';
@@ -277,6 +276,11 @@ export async function initScene() {
 
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath('/draco/');
+    dracoLoader.setDecoderConfig({ type: 'wasm' });
+    const workerLimit = Math.max(2, Math.min(navigator.hardwareConcurrency || 4, 8));
+    dracoLoader.setWorkerLimit(workerLimit);
+    dracoLoader.preload();
+    console.log(`⚡ DRACOLoader initialized with ${workerLimit} multi-threaded WASM workers.`);
 
     const ModelLoader = new GLTFLoader();
     ModelLoader.setDRACOLoader(dracoLoader);
@@ -447,8 +451,15 @@ function applyMinecraftMaterials(landscapeModel) {
             return;
         }
 
-        if (child.isMesh && child.material) {
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
+        if (child.isMesh) {
+            child.frustumCulled = true;
+            if (child.geometry) {
+                if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
+                if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+            }
+
+            if (child.material) {
+                const mats = Array.isArray(child.material) ? child.material : [child.material];
             mats.forEach((mat) => {
                 const matName = (mat.name || '').toLowerCase();
                 const combined = childName + ' ' + matName;
@@ -504,6 +515,7 @@ function applyMinecraftMaterials(landscapeModel) {
                 }
             });
         }
+    }
     });
 }
 

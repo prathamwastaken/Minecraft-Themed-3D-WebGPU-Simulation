@@ -192,7 +192,9 @@ for o in list(bpy.context.scene.objects):
 bpy.ops.wm.obj_import(filepath=r"${tempObjPath}")
 imported = [o for o in bpy.context.selected_objects if o.type == 'MESH']
 
-# 1. Subterranean downward face purge
+# 1. Subterranean downward face purge (ONLY for solid underground dirt/stone, NEVER for trees or leaves)
+PROTECTED_MATS = ['cherry', 'leaves', 'leaf', 'log', 'wood', 'spruce', 'campfire', 'fire', 'grass', 'flower', 'petal', 'bush', 'fern', 'dandelion', 'poppy', 'water']
+
 for obj in imported:
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -203,11 +205,15 @@ for obj in imported:
         mat_name = ''
         if f.material_index < len(obj.data.materials) and obj.data.materials[f.material_index]:
             mat_name = obj.data.materials[f.material_index].name.lower()
-        if 'campfire' in mat_name or 'fire' in mat_name or 'spruce' in mat_name:
+        
+        # Strictly protect all trees, leaves, foliage, flowers, and campfire
+        if any(k in mat_name for k in PROTECTED_MATS):
             continue
+            
         wn = (rot_mat @ f.normal).normalized()
         if wn.z < -0.3:
             del_faces.append(f)
+            
     if del_faces:
         bmesh.ops.delete(bm, geom=del_faces, context='FACES')
         bm.to_mesh(obj.data)
