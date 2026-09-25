@@ -219,13 +219,7 @@ export async function initScene() {
     // (5x5 Greybox blocks replaced with real 3D Minecraft Mountain Landscape GLB)
 
     // Warm Amber Firelight (Positioned dynamically at the 3D Campfire mesh)
-
-    // Warm Amber Firelight
-    const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
-    campfireLightRef = campfireLight;
-
-    campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
-    scene.add(campfireLight);
+    // Campfire light removed as requested
 
     // 🌸 Initialize Sakura Petal Particle Emitter
     const petalsGroup = initSakuraPetals(scene);
@@ -405,11 +399,8 @@ export async function initScene() {
             notifyTimeListeners(currentSimulatedHour, timeSpeedMultiplier, isTimePaused);
         }
 
-        // 🔥 Organic Firelight Flicker
-        const timeSec = (time || performance.now()) / 1000;
-        const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
-        campfireLight.intensity = Math.max(0.4, baseCampfireIntensity + flicker);
 
+        const timeSec = (time || performance.now()) / 1000;
         // 🌸 Update Falling Sakura Petals
         updateSakuraPetals(delta, timeSec);
 
@@ -764,11 +755,19 @@ export async function switchLandscapeTier(tier) {
         currentLandscapeModel = newModel;
         sceneRef.add(newModel);
 
-        const campfireMesh = newModel.getObjectByName('Campfire__4') || newModel.getObjectByName('Campfire');
-        if (campfireMesh && campfireLightRef) {
-            const cfBox = new THREE.Box3().setFromObject(campfireMesh);
-            const cfCenter = cfBox.getCenter(new THREE.Vector3());
-            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
+        // Find and completely remove all static GLTF campfire parts
+        const campfiresToRemove = [];
+        newModel.traverse((child) => {
+            if (child.name && child.name.toLowerCase().includes('campfire')) {
+                campfiresToRemove.push(child);
+            }
+        });
+
+        if (campfiresToRemove.length > 0) {
+            // Actually remove the old meshes from the GLTF scene
+            campfiresToRemove.forEach(cf => {
+                if (cf.parent) cf.parent.remove(cf);
+            });
         }
 
         console.log(`Graphics tier "${tier}" applied successfully!`);

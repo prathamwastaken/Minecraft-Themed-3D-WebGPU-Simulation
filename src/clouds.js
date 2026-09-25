@@ -1,220 +1,345 @@
 import * as THREE from 'three/webgpu';
-import { 
-    positionLocal, 
-    vec2, 
-    vec3, 
+import {
+    positionWorld,
+    normalLocal,
+    vec2,
+    vec3,
     vec4,
-    float, 
-    Fn, 
-    uniform, 
-    mix, 
-    max, 
-    clamp, 
-    pow, 
-    dot, 
-    normalize, 
+    float,
+    Fn,
+    uniform,
+    mix,
+    max,
+    abs,
+    clamp,
+    pow,
+    dot,
+    normalize,
     length,
     smoothstep,
-    floor,
-    texture
+    step,
+    cameraPosition,
+    attribute
 } from 'three/tsl';
 
 // =========================================================================
-// ☁️ BSL Shaders 10.1.5 Authentic Volumetric Minecraft Clouds
-// - Fluffy cumulus billows + Minecraft blocky structure
-// - Sideways sun & moon clearance parting (CLOUD_REVEAL)
-// - Forward Mie scattering (golden rim flare)
-// - Seamless horizon fade (zero clipping)
+// ☁️ BSL Shaders 10.1.5 — Authentic 3D Blocky Volumetric Minecraft Clouds
 // =========================================================================
 
-let cloudsDomeMesh = null;
 let cloudsGroup = null;
+let cloudInstancedMesh = null;
+let cloudInstanceCount = 0;
+
+// Cloud deck configuration — matches BSL CLOUD_HEIGHT = 192, CLOUD_THICKNESS = 8
+const CLOUD_HEIGHT = 220.0;         
+const CLOUD_THICKNESS = 8.0;        
+const CLOUD_BLOCK_SIZE = 12.0;      
+const CLOUD_GRID_SIZE = 256;        
+const CLOUD_GRID_OFFSET = (CLOUD_GRID_SIZE * CLOUD_BLOCK_SIZE) / 2;
 
 // Dynamic Uniforms for Diurnal Atmosphere & Celestial Orbital Tracking
 const uSunDirection = uniform(new THREE.Vector3(0.5, 1.0, 0.2).normalize());
 const uSunColor = uniform(new THREE.Color(0xfff4e5));
 const uAmbientColor = uniform(new THREE.Color(0x87ceeb));
-const uWindOffset = uniform(new THREE.Vector2(0, 0));
+const uSkyColor = uniform(new THREE.Color(0x87ceeb));
+const uCameraWorldPos = uniform(new THREE.Vector3(0, 0, 0));
+
+// BSL sunSkyVisibility equivalent (1.0 = day, 0.0 = night)
+const uSunVisibility = uniform(1.0);
 
 // Wind drift accumulator
 let windX = 0;
 let windZ = 0;
-const WIND_SPEED_X = 0.0020;
-const WIND_SPEED_Z = 0.0007;
+const WIND_SPEED_X = 2.4;
+const WIND_SPEED_Z = 0.8;
+
+function readCloudBitmap(image) {
+    const canvas = document.createElement('canvas');
+    canvas.width = CLOUD_GRID_SIZE;
+    canvas.height = CLOUD_GRID_SIZE;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, CLOUD_GRID_SIZE, CLOUD_GRID_SIZE);
+    const imageData = ctx.getImageData(0, 0, CLOUD_GRID_SIZE, CLOUD_GRID_SIZE);
+    const data = imageData.data;
+
+    const occupiedCells = [];
+    for (let z = 0; z < CLOUD_GRID_SIZE; z++) {
+        for (let x = 0; x < CLOUD_GRID_SIZE; x++) {
+            const idx = (z * CLOUD_GRID_SIZE + x) * 4;
+            if (data[idx] > 128) {
+                occupiedCells.push({ x, z });
+            }
+        }
+    }
+    return occupiedCells;
+}
+
+function buildOccupancySet(cells) {
+    const set = new Set();
+    for (const cell of cells) {
+        set.add(`${cell.x},${cell.z}`);
+    }
+    return set;
+}
+
+function hasNeighbor(occupancy, x, z, dx, dz) {
+    const nx = ((x + dx) % CLOUD_GRID_SIZE + CLOUD_GRID_SIZE) % CLOUD_GRID_SIZE;
+    const nz = ((z + dz) % CLOUD_GRID_SIZE + CLOUD_GRID_SIZE) % CLOUD_GRID_SIZE;
+    return occupancy.has(`${nx},${nz}`);
+}
 
 export function initClouds(scene) {
     if (cloudsGroup) {
         scene.remove(cloudsGroup);
+        if (cloudInstancedMesh) {
+            cloudInstancedMesh.geometry.dispose();
+            cloudInstancedMesh.material.dispose();
+        }
         cloudsGroup = null;
+        cloudInstancedMesh = null;
     }
 
     cloudsGroup = new THREE.Group();
-    cloudsGroup.renderOrder = 2; // Renders in front of celestial bodies (sun/moon), behind HUD
+    cloudsGroup.renderOrder = 2;
 
-    // 🌐 Seamless Celestial Sky Canopy
-    // Radius: 580 units (sits between mountain terrain ~200 and sun/moon orbit 590)
-    // ThetaLength: Math.PI * 0.54 extends below the horizontal equator so bottom edge is buried
-    const domeRadius = 580.0;
-    const domeGeometry = new THREE.SphereGeometry(
-        domeRadius, 
-        64, 
-        32, 
-        0, 
-        Math.PI * 2, 
-        0, 
-        Math.PI * 0.54
-    );
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+        const cells = readCloudBitmap(img);
+        const occupancy = buildOccupancySet(cells);
+        buildCloudInstances(cells, occupancy);
+    };
 
-    // 🖼️ Load multi-octave cloud noise texture (R: Perlin, G: Worley, B: Fractal, A: Coverage)
-    const textureLoader = new THREE.TextureLoader();
-    const cloudNoiseTex = textureLoader.load('/textures/environment/cloud_noise.png');
-    cloudNoiseTex.wrapS = THREE.RepeatWrapping;
-    cloudNoiseTex.wrapT = THREE.RepeatWrapping;
-    cloudNoiseTex.minFilter = THREE.LinearMipmapLinearFilter;
-    cloudNoiseTex.magFilter = THREE.LinearFilter;
-    cloudNoiseTex.generateMipmaps = true;
+    img.onerror = () => {
+        console.warn('☁️ Failed to load clouds.png, falling back to procedural generation');
+        buildProceduralClouds();
+    };
+    img.src = '/textures/environment/clouds.png';
 
-    // 📐 TSL BSL Volumetric Cloud Shader Node returning vec4(color, opacity)
-    const bslCloudShader = Fn(() => {
-        const localPos = positionLocal;
-        const vRay = normalize(localPos);
-
-        // 🌫️ 1. Seamless Horizon Fog Fade: strictly 0.0 below vRay.y = 0.04, smooth to 0.18
-        // Eliminates ANY clipping or harsh seams near the mountain line!
-        const horizonFade = smoothstep(float(0.04), float(0.18), vRay.y);
-
-        // 📐 2. Physical Cloud Plane Projection (BSL wpos.xz * (planeHeight / wpos.y))
-        // Naturally compresses clouds towards the horizon into majestic horizontal cumulus banks
-        const planeHeight = float(140.0);
-        const safeY = max(vRay.y, float(0.07));
-        const planeCoord = vec2(vRay.x, vRay.z).mul(planeHeight.div(safeY));
-        const cloudCoord = planeCoord.mul(float(0.0022));
-
-        // ☀️ 3. Sideways Sun & Moon Parting (CLOUD_REVEAL)
-        // Project sun direction onto the physical cloud plane
-        const sunSafeY = max(uSunDirection.y, float(0.07));
-        const sunPlaneCoord = vec2(uSunDirection.x, uSunDirection.z).mul(planeHeight.div(sunSafeY));
-        const sunCloudCoord = sunPlaneCoord.mul(float(0.0022));
-
-        // Horizontal distance vector from this cloud point to the Sun on the cloud deck
-        const toSun = cloudCoord.sub(sunCloudCoord);
-        const distToSun = length(toSun);
-
-        // Push radius around the Sun: clouds physically part SIDEWAYS in the horizontal plane!
-        // Slightly reduced radius as requested so clouds frame closer to the sun disc
-        const pushRadius = float(0.36);
-        const pushFactor = smoothstep(pushRadius, float(0.0), distToSun);
-        const pushDir = normalize(toSun.add(vec2(float(0.0001), float(0.0001))));
-        const sidewaysPush = pushDir.mul(pushFactor).mul(float(0.15));
-
-        // Displaced sample coordinates drifting with wind
-        const partedCoord = cloudCoord.add(sidewaysPush).add(uWindOffset);
-
-        // ☀️ 4. Circular Clearance Halo directly facing Sun / Moon
-        const VoL = dot(vRay, uSunDirection);
-        const sunClearance = pow(clamp(VoL.mul(2.0).sub(1.0), float(0.0), float(1.0)), float(2.0)).mul(float(1.2));
-        const VoM = dot(vRay, uSunDirection.negate());
-        const moonClearance = pow(clamp(VoM.mul(2.0).sub(1.0), float(0.0), float(1.0)), float(2.0)).mul(float(1.0));
-        const totalClearance = max(sunClearance, moonClearance);
-
-        // ☁️ 5. Fluffy Volumetric Cumulus Billows + Minecraft Blocky Structure
-        // Scale 1: Base macro cumulus billows
-        const tex1 = texture(cloudNoiseTex, partedCoord.mul(float(0.50)));
-        const baseWorley = pow(float(1.0).sub(tex1.g), float(2.0)).mul(float(0.65)).add(float(0.25));
-        const baseNoise = mix(tex1.r, baseWorley, float(0.55));
-
-        // Scale 2: Medium puffs & billows
-        const tex2 = texture(cloudNoiseTex, partedCoord.mul(float(1.20)).sub(uWindOffset.mul(float(0.4))));
-        const mesoNoise = mix(tex2.r, pow(float(1.0).sub(tex2.g), float(2.0)), float(0.45));
-
-        // Scale 3: Fine fractal detail
-        const tex3 = texture(cloudNoiseTex, partedCoord.mul(float(2.80)));
-        const microNoise = tex3.b;
-
-        const organicNoise = baseNoise.mul(float(0.58))
-            .add(mesoNoise.mul(float(0.30)))
-            .add(microNoise.mul(float(0.12)));
-
-        // Minecraft Blocky Quantization
-        const gridCoord = partedCoord.mul(float(10.0));
-        const gridFlr = floor(gridCoord);
-        const gridFrc = gridCoord.sub(gridFlr);
-        const smoothFrc = smoothstep(float(0.15), float(0.85), gridFrc);
-        const blockyTex = texture(cloudNoiseTex, gridFlr.add(smoothFrc).div(float(10.0)).mul(float(0.50)));
-        const blockyNoise = mix(blockyTex.r, pow(float(1.0).sub(blockyTex.g), float(2.0)), float(0.5));
-
-        // Blend 72% fluffy organic cumulus with 28% Minecraft blocky structure
-        const finalNoise = mix(organicNoise, blockyNoise, float(0.28));
-
-        // ☁️ 6. Cloud Density with Crisp Open Sky Threshold
-        // High cutoff (0.42 to 0.62) guarantees 65% open sky and dense, billowing cloud islands!
-        const cloudDensity = smoothstep(float(0.42), float(0.62), finalNoise).sub(totalClearance);
-        const finalDensity = clamp(cloudDensity, float(0.0), float(1.0));
-
-        // ✨ 7. Forward Mie Scattering (Golden Rim Flare facing the sun)
-        const halfVoL = VoL.mul(0.5).add(0.5);
-        const mieScattering = pow(halfVoL, float(7.0));
-
-        // 🎨 8. BSL Cloud Lighting: Sunlit ivory highlights vs. ambient shaded underside
-        const cloudTop = uSunColor.mul(float(1.25)).add(vec3(float(0.08), float(0.08), float(0.08)));
-        const cloudUnderside = uAmbientColor.mul(float(0.50)).add(vec3(float(0.10), float(0.12), float(0.16)));
-        const litCloud = mix(cloudUnderside, cloudTop, pow(finalDensity, float(0.8)).mul(float(0.65)).add(float(0.35)));
-        const finalColor = mix(litCloud, uSunColor.mul(float(1.8)), mieScattering.mul(float(0.75)));
-
-        // 🌫️ 9. Final Alpha Opacity (0.0 where there are no clouds!)
-        const finalOpacity = smoothstep(float(0.0), float(0.7), finalDensity).mul(horizonFade).mul(float(0.92));
-
-        // Return a single vec4 Node with RGB color and A alpha!
-        return vec4(finalColor, finalOpacity);
-    });
-
-    const cloudMaterial = new THREE.MeshBasicNodeMaterial({
-        transparent: true,
-        depthWrite: false,
-        depthTest: true,
-        side: THREE.BackSide, // Viewed from inside the celestial canopy
-        fog: false // Sky canopy has its own horizon fade and is not fogged by ground fog
-    });
-
-    // Assign the compiled vec4 Node directly to colorNode!
-    cloudMaterial.colorNode = bslCloudShader();
-
-    cloudsDomeMesh = new THREE.Mesh(domeGeometry, cloudMaterial);
-    cloudsDomeMesh.frustumCulled = false;
-
-    cloudsGroup.add(cloudsDomeMesh);
     scene.add(cloudsGroup);
-
-    console.log('☁️ BSL 10.1.5 Volumetric Clouds initialized with physical cloud plane and horizontal cumulus banks.');
     return cloudsGroup;
+}
+
+function buildCloudInstances(cells, occupancy) {
+    cloudInstanceCount = cells.length;
+
+    const boxGeo = new THREE.BoxGeometry(CLOUD_BLOCK_SIZE, CLOUD_THICKNESS, CLOUD_BLOCK_SIZE);
+    
+    // Calculate AO data (neighbor info) for each block
+    const aoData = new Float32Array(cloudInstanceCount * 4);
+    const dummy = new THREE.Object3D();
+
+    const cloudMat = createBSLCloudMaterial();
+    cloudInstancedMesh = new THREE.InstancedMesh(boxGeo, cloudMat, cloudInstanceCount);
+    cloudInstancedMesh.frustumCulled = false;
+
+    for (let i = 0; i < cloudInstanceCount; i++) {
+        const cell = cells[i];
+        const worldX = cell.x * CLOUD_BLOCK_SIZE - CLOUD_GRID_OFFSET;
+        const worldZ = cell.z * CLOUD_BLOCK_SIZE - CLOUD_GRID_OFFSET;
+
+        dummy.position.set(worldX, CLOUD_HEIGHT, worldZ);
+        dummy.updateMatrix();
+        cloudInstancedMesh.setMatrixAt(i, dummy.matrix);
+
+        // AO: encode neighbor presence for each side
+        const px = hasNeighbor(occupancy, cell.x, cell.z, 1, 0) ? 1.0 : 0.0;
+        const nx = hasNeighbor(occupancy, cell.x, cell.z, -1, 0) ? 1.0 : 0.0;
+        const pz = hasNeighbor(occupancy, cell.x, cell.z, 0, 1) ? 1.0 : 0.0;
+        const nz = hasNeighbor(occupancy, cell.x, cell.z, 0, -1) ? 1.0 : 0.0;
+        aoData[i * 4 + 0] = px;
+        aoData[i * 4 + 1] = nx;
+        aoData[i * 4 + 2] = pz;
+        aoData[i * 4 + 3] = nz;
+    }
+
+    cloudInstancedMesh.instanceMatrix.needsUpdate = true;
+    
+    // Store AO data as an instanced buffer attribute
+    const aoAttr = new THREE.InstancedBufferAttribute(aoData, 4);
+    cloudInstancedMesh.geometry.setAttribute('aNeighborAO', aoAttr);
+
+    cloudsGroup.add(cloudInstancedMesh);
+    console.log('☁️ BSL 10.1.5 Authentic 3D Blocky Volumetric Clouds initialized.');
+}
+
+function buildProceduralClouds() {
+    const cells = [];
+    for (let z = 0; z < CLOUD_GRID_SIZE; z++) {
+        for (let x = 0; x < CLOUD_GRID_SIZE; x++) {
+            const nx = x / CLOUD_GRID_SIZE;
+            const nz = z / CLOUD_GRID_SIZE;
+            const val = Math.sin(nx * 12.5) * Math.cos(nz * 8.3) * 0.5
+                      + Math.sin(nx * 25.1 + nz * 15.7) * 0.25
+                      + Math.sin(nx * 5.2 + 0.3) * Math.cos(nz * 4.1 + 0.7) * 0.25;
+            if (val > 0.15) {
+                cells.push({ x, z });
+            }
+        }
+    }
+    const occupancy = buildOccupancySet(cells);
+    buildCloudInstances(cells, occupancy);
+    console.log(`☁️ Procedural fallback: ${cloudInstanceCount} cloud blocks.`);
+}
+
+function createBSLCloudMaterial() {
+    const material = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false, // Prevents sorting bugs, we discard internal faces instead
+        depthTest: true,
+        side: THREE.FrontSide,
+        fog: false
+    });
+
+    const cloudShader = Fn(() => {
+        const worldPos = positionWorld;
+        const normal = normalLocal;
+
+        // ─── 0. Discard internal faces to prevent transparent grid artifacts ───
+        const neighborAO = attribute('aNeighborAO', 'vec4');
+        const isPx = step(float(0.5), normal.x);
+        const isNx = step(float(0.5), normal.x.negate());
+        const isPz = step(float(0.5), normal.z);
+        const isNz = step(float(0.5), normal.z.negate());
+
+        const hasPxNeighbor = step(float(0.5), neighborAO.x);
+        const hasNxNeighbor = step(float(0.5), neighborAO.y);
+        const hasPzNeighbor = step(float(0.5), neighborAO.z);
+        const hasNzNeighbor = step(float(0.5), neighborAO.w);
+
+        const isInternalFace = isPx.mul(hasPxNeighbor)
+            .add(isNx.mul(hasNxNeighbor))
+            .add(isPz.mul(hasPzNeighbor))
+            .add(isNz.mul(hasNzNeighbor));
+
+        isInternalFace.greaterThan(0.5).discard();
+
+
+        // ─── 1. BSL cloudGradient: vertical position within cloud slab ───
+        const isTop = smoothstep(float(0.3), float(0.7), normal.y);
+        const isBottom = smoothstep(float(0.3), float(0.7), normal.y.negate());
+        const cloudGradient = mix(float(0.5), float(1.0), isTop).sub(isBottom.mul(float(0.5)));
+
+        // ─── 2. BSL View-Light Dot Products ───
+        const toCamera = normalize(uCameraWorldPos.sub(worldPos));
+        const VoL = dot(toCamera, uSunDirection);
+        const halfVoL = VoL.mul(0.5).add(0.5);
+        const halfVoLSqr = halfVoL.mul(halfVoL);
+
+        // ─── 3. BSL sampleLighting ───
+        const lightingExponent = halfVoLSqr.mul(1.125).add(0.875);
+        const sampleLighting = pow(max(cloudGradient, float(0.01)), lightingExponent).mul(0.8).add(0.2);
+
+        // ─── 4. BSL Forward Mie Scattering ───
+        const scattering = pow(halfVoL, float(6.0));
+
+        // ─── 5. BSL Cloud Color Mixing ───
+        const cloudAmbientCol = uAmbientColor.mul(
+            uSunVisibility.mul(0.3).add(0.5)
+        );
+        const cloudLightCol = uSunColor.mul(
+            scattering.mul(1.15).add(0.85)
+        );
+        const cloudColor = mix(cloudAmbientCol, cloudLightCol, sampleLighting);
+
+        // ─── 6. Mie rim highlight on edges ───
+        const nDotV = abs(dot(normal, toCamera));
+        const edgeFactor = float(1.0).sub(nDotV);
+        const mieRim = edgeFactor.mul(scattering).mul(float(0.4));
+        const finalColor = mix(cloudColor, uSunColor.mul(float(1.5)), mieRim);
+
+        // ─── 7. BSL CLOUD_REVEAL — Sun & Moon Parting ───
+        // Fix: Use whichever celestial body is currently above the horizon (sun or moon)
+        // so we don't get holes blasted on the opposite side of the world at night
+        const celestialDir = mix(uSunDirection.negate(), uSunDirection, step(float(0.0), uSunDirection.y));
+        const VoCelestial = dot(toCamera, celestialDir);
+        const celestialCoverage = pow(clamp(VoCelestial.mul(2.0).sub(1.0), float(0.0), float(1.0)), float(12.0));
+
+        // Spatial deck parting uses the active celestial body
+        const celestialSafeY = max(abs(celestialDir.y), float(0.07));
+        const celestialPlaneX = celestialDir.x.mul(CLOUD_HEIGHT).div(celestialSafeY);
+        const celestialPlaneZ = celestialDir.z.mul(CLOUD_HEIGHT).div(celestialSafeY);
+        const cloudRelX = worldPos.x.sub(uCameraWorldPos.x).sub(celestialPlaneX);
+        const cloudRelZ = worldPos.z.sub(uCameraWorldPos.z).sub(celestialPlaneZ);
+        const distToCelestialOnDeck = length(vec2(cloudRelX, cloudRelZ));
+
+        const partRadius = float(160.0);
+        const partFalloff = float(300.0);
+        const deckPartFactor = smoothstep(partRadius, partFalloff, distToCelestialOnDeck);
+
+        const celestialPartAlpha = float(1.0).sub(celestialCoverage.mul(float(0.85)));
+        const combinedPart = celestialPartAlpha.mul(deckPartFactor);
+
+        // ─── 8. BSL Horizon Fade ───
+        const VoU = toCamera.y.negate(); 
+        const horizonFade = clamp(
+            float(1.0).sub(
+                smoothstep(float(0.02), float(0.15), abs(VoU))
+            ).oneMinus(),
+            float(0.0), float(1.0)
+        );
+
+        // ─── 9. Distance Fade ───
+        const camRelX = worldPos.x.sub(uCameraWorldPos.x);
+        const camRelZ = worldPos.z.sub(uCameraWorldPos.z);
+        const horizDist = length(vec2(camRelX, camRelZ));
+        const distanceFade = float(1.0).sub(smoothstep(float(900.0), float(1450.0), horizDist));
+
+        const skyBlend = smoothstep(float(700.0), float(1300.0), horizDist);
+        const blendedColor = mix(finalColor, uSkyColor, skyBlend.mul(float(0.55)));
+
+        // ─── 10. BSL Final Alpha ───
+        const baseAlpha = float(0.89); // BSL CLOUD_OPACITY
+        const finalAlpha = baseAlpha
+            .mul(distanceFade)
+            .mul(combinedPart)
+            .mul(horizonFade);
+
+        return vec4(blendedColor, finalAlpha);
+    });
+
+    material.colorNode = cloudShader();
+    return material;
 }
 
 export function updateCloudsAtmosphere(sunWorldPos, atmosphere) {
     if (!sunWorldPos || !atmosphere) return;
 
-    // 1. Update Sun Direction Vector
     const sunDir = sunWorldPos.clone().normalize();
     uSunDirection.value.copy(sunDir);
 
-    // 2. Update Diurnal Atmosphere Lighting Uniforms
     if (atmosphere.sunColor) uSunColor.value.copy(atmosphere.sunColor);
     if (atmosphere.ambientColor) uAmbientColor.value.copy(atmosphere.ambientColor);
+    if (atmosphere.skyColor) uSkyColor.value.copy(atmosphere.skyColor);
+
+    uSunVisibility.value = Math.max(0.0, Math.min(1.0, sunDir.y * 3.0 + 0.3));
 }
 
 export function updateClouds(delta, cameraPos, sunWorldPos) {
-    if (!cloudsGroup) return;
+    if (!cloudsGroup || !cloudInstancedMesh) return;
 
-    // 1. Keep the sky dome centered on Steve's camera so it never shifts or clips
     if (cameraPos) {
-        cloudsGroup.position.copy(cameraPos);
+        uCameraWorldPos.value.copy(cameraPos);
     }
 
-    // 2. Continuous wind drift progression
     windX += delta * WIND_SPEED_X;
     windZ += delta * WIND_SPEED_Z;
-    uWindOffset.value.set(windX, windZ);
 
-    // 3. Update Sun Direction
+    const tileWidth = CLOUD_GRID_SIZE * CLOUD_BLOCK_SIZE;
+    if (windX > tileWidth) windX -= tileWidth;
+    if (windZ > tileWidth) windZ -= tileWidth;
+
+    if (cameraPos) {
+        const snapX = Math.floor((cameraPos.x + windX) / CLOUD_BLOCK_SIZE) * CLOUD_BLOCK_SIZE;
+        const snapZ = Math.floor((cameraPos.z + windZ) / CLOUD_BLOCK_SIZE) * CLOUD_BLOCK_SIZE;
+
+        cloudsGroup.position.set(
+            snapX - windX,
+            0,
+            snapZ - windZ
+        );
+    }
+
     if (sunWorldPos) {
         uSunDirection.value.copy(sunWorldPos).normalize();
     }
