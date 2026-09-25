@@ -772,6 +772,7 @@ export async function switchLandscapeTier(tier) {
         const group = initCampfire(sceneRef, cfCenter);
         // Scale it up slightly so our 3D logs envelope and hide any remaining baked-in 2D logs
         group.scale.set(1.1, 1.1, 1.1);
+        group.renderOrder = 10;
 
         if (campfireLightRef) {
             // Light goes slightly above the flames

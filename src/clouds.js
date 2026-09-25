@@ -132,7 +132,12 @@ function buildCloudInstances(cells, occupancy) {
     const cloudMat = createBSLCloudMaterial();
     cloudInstancedMesh = new THREE.InstancedMesh(boxGeo, cloudMat, cloudInstanceCount);
     cloudInstancedMesh.frustumCulled = false;
-    cloudInstancedMesh.renderOrder = -1; // Ensure clouds render BEFORE other transparent objects (like smoke)
+    cloudInstancedMesh.renderOrder = 0;
+    // Explicit bounding sphere centered high in the sky so Three.js camera distance sorting treats clouds as far background
+    cloudInstancedMesh.geometry.boundingSphere = new THREE.Sphere(
+        new THREE.Vector3(0, CLOUD_HEIGHT, 0),
+        CLOUD_GRID_SIZE * CLOUD_BLOCK_SIZE
+    );
 
     for (let i = 0; i < cloudInstanceCount; i++) {
         const cell = cells[i];
