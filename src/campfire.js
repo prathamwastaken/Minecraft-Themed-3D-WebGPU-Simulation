@@ -72,7 +72,7 @@ export function initCampfire(scene, position) {
     });
 
     // ─── 2. Animated Fire Sprite ───
-    const fireTex = textureLoader.load('/textures/campfire/fire_0.png');
+    const fireTex = textureLoader.load('/textures/campfire/campfire_fire.png');
     fireTex.magFilter = THREE.NearestFilter;
     fireTex.minFilter = THREE.NearestFilter;
     fireTex.wrapS = THREE.RepeatWrapping;
@@ -81,7 +81,7 @@ export function initCampfire(scene, position) {
 
     // TSL Shader for animated flipbook texture
     // Assuming the texture is a vertical strip of frames.
-    const frames = 32.0; // Standard campfire fire animation is usually 32 frames
+    const frames = 8.0; // Campfire fire animation is 8 frames
     
     const fireShader = Fn(() => {
         const baseUv = uv();

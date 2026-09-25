@@ -714,11 +714,7 @@ function applyMinecraftMaterials(landscapeModel) {
                     }
 
                     if (combined.includes('fire') && !combined.includes('bush')) {
-                        mat.emissive = new THREE.Color(0xff5500);
-                        mat.emissiveIntensity = 2.5;
-                        mat.transparent = true;
-                        mat.alphaTest = 0.1;
-                        mat.side = THREE.DoubleSide;
+                        mat.visible = false;
                         mat.needsUpdate = true;
                     }
                 });
@@ -770,41 +766,16 @@ export async function switchLandscapeTier(tier) {
         currentLandscapeModel = newModel;
         sceneRef.add(newModel);
 
-        // Find the marker the user placed to locate the baked-in campfire
-        let markerMesh = null;
-        newModel.traverse((child) => {
-            if (child.name && (child.name.toLowerCase().includes('marker') || child.name.toLowerCase().includes('campfire'))) {
-                markerMesh = child;
-            }
-            
-            // Also if materials contain campfire, hide them just in case they are separated
-            if (child.isMesh && child.material) {
-                const materials = Array.isArray(child.material) ? child.material : [child.material];
-                materials.forEach(mat => {
-                    const n = (mat.name || '').toLowerCase() + '_' + (mat.map ? mat.map.name : '').toLowerCase();
-                    if (n.includes('campfire')) {
-                        mat.visible = false;
-                        mat.needsUpdate = true;
-                    }
-                });
-            }
-        });
+        // Spawn our custom dynamic campfire
+        const cfCenter = new THREE.Vector3(2.0, 0.0, 0.43);
 
-        if (markerMesh && campfireLightRef) {
-            const cfBox = new THREE.Box3().setFromObject(markerMesh);
-            const cfCenter = cfBox.getCenter(new THREE.Vector3());
+        const group = initCampfire(sceneRef, cfCenter);
+        // Scale it up slightly so our 3D logs envelope and hide any remaining baked-in 2D logs
+        group.scale.set(1.1, 1.1, 1.1);
 
-            // Light goes slightly above
+        if (campfireLightRef) {
+            // Light goes slightly above the flames
             campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
-            
-            // Hide the marker itself
-            markerMesh.visible = false;
-            
-            // Spawn our custom dynamic campfire exactly on the marker
-            const group = initCampfire(sceneRef, cfCenter);
-            
-            // Scale it up slightly so our 3D logs envelope and hide the baked-in 2D logs
-            group.scale.set(1.05, 1.05, 1.05);
         }
 
         console.log(`Graphics tier "${tier}" applied successfully!`);
