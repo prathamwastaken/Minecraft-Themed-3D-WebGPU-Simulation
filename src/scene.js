@@ -1,8 +1,35 @@
 import * as THREE from 'three/webgpu';
+import { positionLocal, positionWorld, time, sin, cos, vec3, float, Fn } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import Stats from 'three/addons/libs/stats.module.js';
+import { initSakuraPetals, updateSakuraPetals, setPetalsTargetTint, setPetalsTintImmediate, updatePetalLightingTransition } from './petals.js';
+import { initCelestial, setCelestialTargetAngle, setCelestialAngleImmediate, updateCelestialTransition, updateCelestialIdle, getSunWorldPosition } from './celestial.js';
+import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
+import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters } from './fog.js';
+
+
+// 🌸 BSL-style Foliage & Cherry Blossom Waving Shader Node (Three Shading Language)
+const bslWavyFoliage = Fn(([posWorld, animStrength = float(1.0)]) => {
+    // Spatial wave coordinates based on world coordinates + time (BSL CalcMove port)
+    const t = time.mul(1.6);
+    const wx = posWorld.x.mul(0.25);
+    const wy = posWorld.y.mul(0.25);
+    const wz = posWorld.z.mul(0.25);
+
+    // Multi-frequency wave harmonics (BSL 2D noise approximation)
+    const waveX = sin(t.mul(1.2).add(wy).add(wz.mul(0.7))).mul(0.06)
+        .add(sin(t.mul(2.2).add(wx.mul(1.3)).add(wz)).mul(0.03));
+
+    const waveY = sin(t.mul(0.9).add(wx.mul(0.8)).add(wy)).mul(0.02);
+
+    const waveZ = cos(t.mul(1.4).add(wx.mul(0.6)).add(wy.mul(1.1))).mul(0.06)
+        .add(cos(t.mul(2.3).add(wz.mul(1.2))).mul(0.03));
+
+    return vec3(waveX, waveY, waveZ).mul(animStrength);
+});
 
 // shared clock animation state
 let activeMinuteHand = null;
@@ -25,27 +52,108 @@ const TRANSITION_DURATION = 2.5; // Takes 2.5 seconds to travel to new time
 
 let lastSetHours = null;
 let lastSetMinutes = null;
+let startHourFraction = 12.0;
+let targetHourFraction = 12.0;
 
+// ⏱️ Real-time Time Progression & Debug Simulation Engine
+let currentSimulatedHour = 12.0; // 0.0 to 24.0 (Starts at 12:00 PM Midday)
+let timeSpeedMultiplier = 1.0;   // 1x, 10x, 60x, 300x, 1200x, 3600x, 7200x
+let isTimePaused = false;
+const timeListeners = new Set();
 
-// 🌌 Day / Night Sky & Lighting State
+// 🌌 24-Hour Diurnal Atmosphere Timeline & State
 let sceneRef = null;
 let sunLightRef = null;
 let ambientLightRef = null;
 let campfireLightRef = null;
 
-const DAY_SKY = new THREE.Color(0x87ceeb);       // Minecraft Sky Blue
-const NIGHT_SKY = new THREE.Color(0x080e1e);     // Deep Midnight Navy
+const ATMOSPHERE_TIMELINE = [
+    { hour: 0.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 3.4, petalTint: 0x382230 }, // Midnight
+    { hour: 4.5, sky: 0x090e1c, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x141f36, ambInt: 0.12, fireInt: 3.2, petalTint: 0x3d2737 }, // Late Night
+    { hour: 5.2, sky: 0x2e1a38, sunColor: 0xffaa5e, sunInt: 0.40, ambColor: 0x221a36, ambInt: 0.18, fireInt: 2.8, petalTint: 0x5a3750 }, // First Dawn
+    { hour: 5.7, sky: 0xf59a38, sunColor: 0xffd17a, sunInt: 1.50, ambColor: 0xffb86c, ambInt: 0.50, fireInt: 2.4, petalTint: 0xffeed0 }, // Golden Horizon Dawn
+    { hour: 6.1, sky: 0xf7be68, sunColor: 0xfff3cc, sunInt: 1.85, ambColor: 0xffdf99, ambInt: 0.62, fireInt: 2.0, petalTint: 0xfff0db }, // Peak Radiant Golden Sunrise (BSL Reference Match!)
+    { hour: 7.0, sky: 0xf6d68e, sunColor: 0xfff8e0, sunInt: 1.65, ambColor: 0xfff0d0, ambInt: 0.55, fireInt: 1.5, petalTint: 0xffffff }, // Morning Golden Hour
+    { hour: 8.0, sky: 0xb4def8, sunColor: 0xfff6ea, sunInt: 1.52, ambColor: 0xf0f7ff, ambInt: 0.48, fireInt: 1.2, petalTint: 0xffffff }, // Morning Sky Transition
+    { hour: 9.0, sky: 0x90caf9, sunColor: 0xfff4e8, sunInt: 1.48, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.1, petalTint: 0xffffff }, // Bright Morning Blue
+    { hour: 12.0, sky: 0x87ceeb, sunColor: 0xfff4e5, sunInt: 1.45, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.0, petalTint: 0xffffff }, // Bright Midday
+    { hour: 16.5, sky: 0x87ceeb, sunColor: 0xffeedd, sunInt: 1.40, ambColor: 0xffffff, ambInt: 0.42, fireInt: 1.2, petalTint: 0xffffff }, // Late Afternoon
+    { hour: 17.5, sky: 0xff6b35, sunColor: 0xff4500, sunInt: 1.25, ambColor: 0xff7b54, ambInt: 0.35, fireInt: 2.0, petalTint: 0xfca3b7 }, // Vibrant Fiery Sunset
+    { hour: 19.0, sky: 0x3a1c52, sunColor: 0x9d4edd, sunInt: 0.40, ambColor: 0x241442, ambInt: 0.20, fireInt: 2.9, petalTint: 0x6b425b }, // Twilight / Dusk
+    { hour: 20.5, sky: 0x0e1424, sunColor: 0x90b4ce, sunInt: 0.20, ambColor: 0x141d30, ambInt: 0.12, fireInt: 3.3, petalTint: 0x402534 }, // Nightfall
+    { hour: 24.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 3.4, petalTint: 0x382230 }  // Midnight Wrap
+];
+
+function getAtmosphereState(hourFraction) {
+    const h = ((hourFraction % 24) + 24) % 24;
+    let k0 = ATMOSPHERE_TIMELINE[0];
+    let k1 = ATMOSPHERE_TIMELINE[ATMOSPHERE_TIMELINE.length - 1];
+
+    for (let i = 0; i < ATMOSPHERE_TIMELINE.length - 1; i++) {
+        if (h >= ATMOSPHERE_TIMELINE[i].hour && h <= ATMOSPHERE_TIMELINE[i + 1].hour) {
+            k0 = ATMOSPHERE_TIMELINE[i];
+            k1 = ATMOSPHERE_TIMELINE[i + 1];
+            break;
+        }
+    }
+
+    const span = k1.hour - k0.hour;
+    const factor = span > 0 ? (h - k0.hour) / span : 0;
+    const ease = (1 - Math.cos(factor * Math.PI)) / 2;
+
+    return {
+        skyColor: new THREE.Color(k0.sky).lerp(new THREE.Color(k1.sky), ease),
+        sunColor: new THREE.Color(k0.sunColor).lerp(new THREE.Color(k1.sunColor), ease),
+        sunIntensity: k0.sunInt + (k1.sunInt - k0.sunInt) * ease,
+        ambientColor: new THREE.Color(k0.ambColor).lerp(new THREE.Color(k1.ambColor), ease),
+        ambientIntensity: k0.ambInt + (k1.ambInt - k0.ambInt) * ease,
+        campfireIntensity: k0.fireInt + (k1.fireInt - k0.fireInt) * ease,
+        petalTint: new THREE.Color(k0.petalTint).lerp(new THREE.Color(k1.petalTint), ease)
+    };
+}
+
+export function applyAtmosphereImmediate(hourFraction) {
+    const atmosphere = getAtmosphereState(hourFraction);
+
+    if (sceneRef) {
+        sceneRef.background.copy(atmosphere.skyColor);
+        if (sceneRef.fog) sceneRef.fog.color.copy(atmosphere.skyColor);
+        updateFogAtmosphere(atmosphere.skyColor);
+        updateFogTimeOfDay(hourFraction);
+    }
+    if (sunLightRef) {
+        sunLightRef.color.copy(atmosphere.sunColor);
+        sunLightRef.intensity = atmosphere.sunIntensity;
+    }
+    if (ambientLightRef) {
+        ambientLightRef.color.copy(atmosphere.ambientColor);
+        ambientLightRef.intensity = atmosphere.ambientIntensity;
+    }
+    baseCampfireIntensity = atmosphere.campfireIntensity;
+    setPetalsTintImmediate(atmosphere.petalTint);
+    setCelestialAngleImmediate(hourFraction);
+    if (sunLightRef) {
+        getSunWorldPosition(sunLightRef.position);
+        updateCloudsAtmosphere(sunLightRef.position, atmosphere);
+    }
+}
 
 let startSkyColor = new THREE.Color(0x87ceeb);
 let targetSkyColor = new THREE.Color(0x87ceeb);
 
+let startSunColor = new THREE.Color(0xfff4e5);
+let targetSunColor = new THREE.Color(0xfff4e5);
 let startSunIntensity = 1.4;
 let targetSunIntensity = 1.4;
 
+let startAmbientColor = new THREE.Color(0xffffff);
+let targetAmbientColor = new THREE.Color(0xffffff);
 let startAmbientIntensity = 0.4;
 let targetAmbientIntensity = 0.4;
 
-let baseCampfireIntensity = 2.5;
+let startCampfireIntensity = 1.2;
+let targetCampfireIntensity = 1.2;
+let baseCampfireIntensity = 1.2;
 
 
 
@@ -59,6 +167,7 @@ export async function initScene() {
     sceneRef = scene;
 
     scene.background = new THREE.Color(0x87ceeb); // Minecraft Sky Blue
+    initAcuteFog(scene);
 
     // ==========================================
     // 2. 🎥 CAMERA (First-Person Eyes)
@@ -117,6 +226,15 @@ export async function initScene() {
 
     campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
     scene.add(campfireLight);
+
+    // 🌸 Initialize Sakura Petal Particle Emitter
+    const petalsGroup = initSakuraPetals(scene);
+
+    // ☀️ Initialize Celestial Sun & Moon Orbit
+    initCelestial(scene);
+
+    // ☁️ Initialize BSL Cloud System with CLOUD_REVEAL
+    initClouds(scene);
 
 
 
@@ -208,7 +326,7 @@ export async function initScene() {
 
     renderer.setAnimationLoop((time) => {
         const now = time || performance.now();
-        const delta = (now - lastTime) / 1000;
+        const delta = Math.min((now - lastTime) / 1000, 0.1);
         lastTime = now;
 
         // 🎬 If we are traveling to a new city time:
@@ -219,6 +337,7 @@ export async function initScene() {
             if (transitionProgress >= 1.0) {
                 transitionProgress = 1.0;
                 isTransitioning = false; // We arrived!
+                currentSimulatedHour = ((targetHourFraction % 24) + 24) % 24;
             }
 
             // 🌊 Smooth Sine Wave Easing (Ease In - Ease Out)
@@ -231,25 +350,59 @@ export async function initScene() {
             if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
             if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
 
-            // 🌅 Smoothly blend Sky Color
+            // 🌅 Smoothly blend Sky & Horizon Fog
             if (sceneRef) {
                 sceneRef.background.copy(startSkyColor).lerp(targetSkyColor, ease);
                 if (sceneRef.fog) sceneRef.fog.color.copy(sceneRef.background);
+                updateFogAtmosphere(sceneRef.background);
             }
 
-            // ☀️ Smoothly blend Sun & Ambient Intensity
+            // ☀️ Smoothly blend Sun & Ambient Color & Intensity
             if (sunLightRef) {
+                sunLightRef.color.copy(startSunColor).lerp(targetSunColor, ease);
                 sunLightRef.intensity = startSunIntensity + (targetSunIntensity - startSunIntensity) * ease;
             }
             if (ambientLightRef) {
+                ambientLightRef.color.copy(startAmbientColor).lerp(targetAmbientColor, ease);
                 ambientLightRef.intensity = startAmbientIntensity + (targetAmbientIntensity - startAmbientIntensity) * ease;
             }
+
+            // 🔥 Smoothly blend Campfire Base Glow
+            baseCampfireIntensity = startCampfireIntensity + (targetCampfireIntensity - startCampfireIntensity) * ease;
+
+            // 🌸 Smoothly blend Sakura Petal tint with time of day
+            updatePetalLightingTransition(ease);
+
+            // ☀️ Orbit Celestial Sun and Moon through the sky
+            updateCelestialTransition(ease);
+            if (sunLightRef) {
+                getSunWorldPosition(sunLightRef.position);
+                updateCloudsAtmosphere(sunLightRef.position, {
+                    sunColor: sunLightRef.color,
+                    ambientColor: ambientLightRef.color,
+                    skyColor: sceneRef.background
+                });
+            }
+
+            const currentHourEstimate = (startHourFraction + (targetHourFraction - startHourFraction) * ease + 24) % 24;
+            updateFogTimeOfDay(currentHourEstimate);
+            notifyTimeListeners(currentHourEstimate, timeSpeedMultiplier, isTimePaused);
         } else {
-            // ⏰ Real-time idle ticking!
-            currentMinuteAngle += (delta / 3600) * Math.PI * 2;
-            currentHourAngle += (delta / 43200) * Math.PI * 2;
+            // ⏰ Continuous simulated time progression!
+            if (!isTimePaused) {
+                currentSimulatedHour = (currentSimulatedHour + (delta * timeSpeedMultiplier) / 3600) % 24;
+            }
+
+            // Update clock hands based on continuous simulated hour
+            currentMinuteAngle = ((currentSimulatedHour % 1) * 60 / 60) * Math.PI * 2;
+            currentHourAngle = ((currentSimulatedHour % 12) / 12) * Math.PI * 2;
             if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
             if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
+
+            // Apply atmosphere, sky, sun, moon and petals continuously
+            applyAtmosphereImmediate(currentSimulatedHour);
+
+            notifyTimeListeners(currentSimulatedHour, timeSpeedMultiplier, isTimePaused);
         }
 
         // 🔥 Organic Firelight Flicker
@@ -257,7 +410,11 @@ export async function initScene() {
         const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
         campfireLight.intensity = Math.max(0.4, baseCampfireIntensity + flicker);
 
+        // 🌸 Update Falling Sakura Petals
+        updateSakuraPetals(delta, timeSec);
 
+        // ☁️ Update 3D Blocky Clouds (Wind drift & Sun parting)
+        updateClouds(delta, camera.position, sunLightRef ? sunLightRef.position : null);
 
         controls.update();
         renderer.render(scene, camera);
@@ -299,11 +456,17 @@ export async function initScene() {
 
         console.log(`Model added successfully`, clockModel);
         clockModel.traverse((child) => {
-            if (child.isMesh && child.material && child.material.map) {
-                child.material.map.magFilter = THREE.NearestFilter;
-                child.material.map.minFilter = THREE.NearestFilter;
-                child.material.map.generateMipmaps = false;
-                child.material.map.needsUpdate = true;
+            if (child.isMesh && child.material) {
+                const mats = Array.isArray(child.material) ? child.material : [child.material];
+                mats.forEach(mat => {
+                    mat.fog = false;
+                    if (mat.map) {
+                        mat.map.magFilter = THREE.NearestFilter;
+                        mat.map.minFilter = THREE.NearestFilter;
+                        mat.map.generateMipmaps = false;
+                        mat.map.needsUpdate = true;
+                    }
+                });
             }
         });
 
@@ -361,17 +524,27 @@ export async function initScene() {
 
             if (target) {
                 console.log(
-                    `position.set(${target.position.x.toFixed(2)}, ${target.position.y.toFixed(2)}, ${target.position.z.toFixed(2)}); \n` +
-
-                    `rotation.set(${target.rotation.x.toFixed(2)}, ${target.rotation.y.toFixed(2)}, ${target.rotation.z.toFixed(2)}); \n` +
-
-                    `scale.set(${target.scale.x.toFixed(2)}, ${target.scale.y.toFixed(2)}, ${target.scale.z.toFixed(2)});`
-
+                    `\n🌸 PETAL CLOUD POSITION:\n` +
+                    `petalsGroup.position.set(${target.position.x.toFixed(2)}, ${target.position.y.toFixed(2)}, ${target.position.z.toFixed(2)});\n`
                 );
             }
-        })
+        });
 
-        //transformGizmo.attach(clockHolder);
+        // 🎯 Press 'g' to toggle Transform Gizmo on/off anytime
+        window.addEventListener('keydown', (e) => {
+            if (e.key.toLowerCase() === 'g') {
+                if (transformGizmo.object) {
+                    transformGizmo.detach();
+                    console.log('🎯 Transform Gizmo Detached (Hidden).');
+                } else {
+                    transformGizmo.attach(petalsGroup);
+                    console.log('🎯 Transform Gizmo Attached to Petal Cloud.');
+                }
+            }
+        });
+
+        // Detached by default for clean view
+        transformGizmo.detach();
 
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
@@ -415,29 +588,43 @@ export function setClockTimeTo(hours, minutes) {
     // 3. Save starting points and start the transition!
     startMinuteAngle = currentMinuteAngle;
     startHourAngle = currentHourAngle;
+    startHourFraction = currentSimulatedHour;
+    targetHourFraction = hours + (minutes / 60);
     transitionProgress = 0.0; // Reset progress to 0%
     isTransitioning = true;
 
     // ☀️ Detect if the destination city is in Day or Night (6 AM to 6 PM = Day)
     const isNight = hours < 6 || hours >= 18;
 
-    // Set target colors and lighting
-    if (isNight) {
-        targetSkyColor.copy(NIGHT_SKY);
-        targetSunIntensity = 0.15;        // Dim moonlight
-        targetAmbientIntensity = 0.1;    // Dark night ambient
-        baseCampfireIntensity = 3.2;     // 🔥 Campfire roars brightly in the dark!
-    } else {
-        targetSkyColor.copy(DAY_SKY);
-        targetSunIntensity = 1.4;         // Bright golden sun
-        targetAmbientIntensity = 0.4;    // Soft daylight ambient
-        baseCampfireIntensity = 1.2;     // Subtle daylight embers
-    }
+    // ☀️ Compute exact 24-hour diurnal atmospheric state
+    const hourFraction = hours + (minutes / 60);
+    const atmosphere = getAtmosphereState(hourFraction);
+
+    // Set target colors & intensities for smooth transition
+    targetSkyColor.copy(atmosphere.skyColor);
+    targetSunColor.copy(atmosphere.sunColor);
+    targetSunIntensity = atmosphere.sunIntensity;
+    targetAmbientColor.copy(atmosphere.ambientColor);
+    targetAmbientIntensity = atmosphere.ambientIntensity;
+    targetCampfireIntensity = atmosphere.campfireIntensity;
+
+    // 🌸 Notify petal system of target tint
+    setPetalsTargetTint(atmosphere.petalTint);
+
+    // ☀️ Update Celestial Sun & Moon Target Orbit Angle
+    setCelestialTargetAngle(hourFraction);
 
     // Remember where we started from
     if (sceneRef) startSkyColor.copy(sceneRef.background);
-    if (sunLightRef) startSunIntensity = sunLightRef.intensity;
-    if (ambientLightRef) startAmbientIntensity = ambientLightRef.intensity;
+    if (sunLightRef) {
+        startSunColor.copy(sunLightRef.color);
+        startSunIntensity = sunLightRef.intensity;
+    }
+    if (ambientLightRef) {
+        startAmbientColor.copy(ambientLightRef.color);
+        startAmbientIntensity = ambientLightRef.intensity;
+    }
+    startCampfireIntensity = baseCampfireIntensity;
 
 }
 
@@ -460,62 +647,77 @@ function applyMinecraftMaterials(landscapeModel) {
 
             if (child.material) {
                 const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((mat) => {
-                const matName = (mat.name || '').toLowerCase();
-                const combined = childName + ' ' + matName;
+                mats.forEach((mat) => {
+                    const matName = (mat.name || '').toLowerCase();
+                    const combined = childName + ' ' + matName;
 
-                if (mat.map) {
-                    mat.map.generateMipmaps = true;
-                    mat.map.magFilter = THREE.NearestFilter;
-                    mat.map.minFilter = THREE.NearestMipmapLinearFilter;
-                    mat.map.needsUpdate = true;
-                }
+                    if (mat.map) {
+                        mat.map.generateMipmaps = true;
+                        mat.map.magFilter = THREE.NearestFilter;
+                        mat.map.minFilter = THREE.NearestMipmapLinearFilter;
+                        mat.map.needsUpdate = true;
+                    }
 
-                if (combined.includes('water')) {
-                    mat.transparent = true;
-                    mat.opacity = 0.88;
-                    mat.depthWrite = true;
-                    mat.side = THREE.DoubleSide;
-                    mat.roughness = 0.15;
-                    mat.metalness = 0.1;
-                    mat.needsUpdate = true;
-                } else if (
-                    combined.includes('grass') ||
-                    combined.includes('flower') ||
-                    combined.includes('dandelion') ||
-                    combined.includes('poppy') ||
-                    combined.includes('fern') ||
-                    combined.includes('bush') ||
-                    combined.includes('foliage') ||
-                    combined.includes('wildflower') ||
-                    combined.includes('cherry') ||
-                    combined.includes('pink_petals') ||
-                    combined.includes('fire')
-                ) {
-                    mat.transparent = true;
-                    mat.alphaTest = 0.5;
-                    mat.depthWrite = true;
-                    mat.side = THREE.DoubleSide;
-                    mat.needsUpdate = true;
-                } else {
-                    mat.transparent = false;
-                    mat.depthWrite = true;
-                    mat.depthTest = true;
-                    mat.side = THREE.FrontSide;
-                    mat.needsUpdate = true;
-                }
+                    const isCherryLeaves = (combined.includes('cherry_leaves') || combined.includes('leaves') || combined.includes('pink_petals'))
+                        && !combined.includes('log') && !combined.includes('wood') && !combined.includes('plank') && !combined.includes('stem');
 
-                if (combined.includes('fire') && !combined.includes('bush')) {
-                    mat.emissive = new THREE.Color(0xff5500);
-                    mat.emissiveIntensity = 2.5;
-                    mat.transparent = true;
-                    mat.alphaTest = 0.1;
-                    mat.side = THREE.DoubleSide;
-                    mat.needsUpdate = true;
-                }
-            });
+                    const isCutoutPlant = (
+                        combined.includes('short_grass') ||
+                        combined.includes('tall_grass') ||
+                        combined.includes('flower') ||
+                        combined.includes('dandelion') ||
+                        combined.includes('poppy') ||
+                        combined.includes('fern') ||
+                        combined.includes('bush') ||
+                        combined.includes('foliage') ||
+                        combined.includes('wildflower')
+                    ) && !combined.includes('block') && !combined.includes('dirt');
+
+                    if (combined.includes('water')) {
+                        mat.transparent = true;
+                        mat.opacity = 0.88;
+                        mat.depthWrite = true;
+                        mat.side = THREE.DoubleSide;
+                        mat.roughness = 0.15;
+                        mat.metalness = 0.1;
+                        mat.needsUpdate = true;
+                    } else if (isCherryLeaves) {
+                        mat.transparent = true;
+                        mat.alphaTest = 0.5;
+                        mat.depthWrite = true;
+                        mat.side = THREE.DoubleSide;
+                        // 🍃 Only Cherry Blossom Leaves wave in the wind!
+                        mat.positionNode = positionLocal.add(bslWavyFoliage(positionWorld, float(1.0)));
+                        mat.needsUpdate = true;
+                    } else if (isCutoutPlant) {
+                        // Static cutout foliage (flowers, ferns, shrubs)
+                        mat.transparent = true;
+                        mat.alphaTest = 0.5;
+                        mat.depthWrite = true;
+                        mat.side = THREE.DoubleSide;
+                        mat.positionNode = null;
+                        mat.needsUpdate = true;
+                    } else {
+                        // Solid blocks (Grass Blocks, Cherry Logs, Stone, Wood, Dirt)
+                        mat.transparent = false;
+                        mat.depthWrite = true;
+                        mat.depthTest = true;
+                        mat.side = THREE.FrontSide;
+                        mat.positionNode = null;
+                        mat.needsUpdate = true;
+                    }
+
+                    if (combined.includes('fire') && !combined.includes('bush')) {
+                        mat.emissive = new THREE.Color(0xff5500);
+                        mat.emissiveIntensity = 2.5;
+                        mat.transparent = true;
+                        mat.alphaTest = 0.1;
+                        mat.side = THREE.DoubleSide;
+                        mat.needsUpdate = true;
+                    }
+                });
+            }
         }
-    }
     });
 }
 
@@ -574,4 +776,174 @@ export async function switchLandscapeTier(tier) {
         console.error('Failed to load graphics tier:', err);
     }
 }
+
+// ==========================================
+// ⏱️ PUBLIC TIME CONTROL & SIMULATION API
+// ==========================================
+export function setTimeSpeedMultiplier(multiplier) {
+    timeSpeedMultiplier = Math.max(0.1, multiplier);
+    return timeSpeedMultiplier;
+}
+
+export function getTimeSpeedMultiplier() {
+    return timeSpeedMultiplier;
+}
+
+export function toggleTimePause() {
+    isTimePaused = !isTimePaused;
+    return isTimePaused;
+}
+
+export function setTimePaused(paused) {
+    isTimePaused = !!paused;
+    return isTimePaused;
+}
+
+export function isTimePausedState() {
+    return isTimePaused;
+}
+
+export function setManualHour(hourFraction) {
+    isTransitioning = false;
+    currentSimulatedHour = ((hourFraction % 24) + 24) % 24;
+    applyAtmosphereImmediate(currentSimulatedHour);
+}
+
+export function getSimulatedHour() {
+    return currentSimulatedHour;
+}
+
+export function onTimeUpdate(callback) {
+    timeListeners.add(callback);
+    return () => timeListeners.delete(callback);
+}
+
+function notifyTimeListeners(hour, speed, paused) {
+    timeListeners.forEach((cb) => {
+        try {
+            cb(hour, speed, paused);
+        } catch (e) {
+            console.error('Time listener error:', e);
+        }
+    });
+}
+
+function formatTimeHourString(hourFraction) {
+    const totalMinutes = Math.floor(((hourFraction % 24) + 24) % 24 * 60);
+    const hours24 = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    const period = hours24 >= 12 ? 'PM' : 'AM';
+    const hours12 = (hours24 % 12) === 0 ? 12 : hours24 % 12;
+    const padMins = mins < 10 ? '0' + mins : mins;
+    return `${hours12}:${padMins} ${period}`;
+}
+
+const _tempSunVec = new THREE.Vector3();
+const calibrationRecords = [];
+
+/**
+ * Retrieves comprehensive Sun coordinates, elevation angle, and fog parameters
+ */
+export function getSunInfo() {
+    getSunWorldPosition(_tempSunVec);
+    const distance = _tempSunVec.length();
+    const elevationDeg = distance > 0 ? (Math.asin(Math.max(-1, Math.min(1, _tempSunVec.y / distance))) * (180 / Math.PI)) : 0;
+    const azimuthDeg = (Math.atan2(_tempSunVec.z, _tempSunVec.x) * (180 / Math.PI) + 360) % 360;
+    const fogParams = getFogParameters();
+    const currentDensity = fogParams.maxDensityFront;
+    const manualDensity = getManualFogDensity();
+
+    return {
+        hour: Number(currentSimulatedHour.toFixed(2)),
+        timeFormatted: formatTimeHourString(currentSimulatedHour),
+        sunPosition: {
+            x: Number(_tempSunVec.x.toFixed(1)),
+            y: Number(_tempSunVec.y.toFixed(1)),
+            z: Number(_tempSunVec.z.toFixed(1))
+        },
+        elevationDeg: Number(elevationDeg.toFixed(1)),
+        azimuthDeg: Number(azimuthDeg.toFixed(1)),
+        fogDensity: Number(currentDensity.toFixed(3)),
+        isManualFog: manualDensity !== null
+    };
+}
+
+/**
+ * Detailed formatted console output for Sun position and Fog Density calibration
+ */
+export function logSunCalibrationPoint(reason = 'Manual adjustment') {
+    const info = getSunInfo();
+    console.log(
+        `%c☀️ [SUN & FOG CALIBRATION] ${info.timeFormatted} (${info.hour.toFixed(2)}h) - ${reason}%c\n` +
+        `  • Sun Coordinates: X: ${info.sunPosition.x}, Y: ${info.sunPosition.y}, Z: ${info.sunPosition.z}\n` +
+        `  • Sun Elevation:   ${info.elevationDeg}° (Azimuth: ${info.azimuthDeg}°)\n` +
+        `  • Fog Density:     ${info.fogDensity} ${info.isManualFog ? '(Manual Slider Override)' : '(Auto Diurnal Curve)'}\n` +
+        `  • Quick Snippet:   { hour: ${info.hour.toFixed(2)}, sunY: ${info.sunPosition.y}, fogDensity: ${info.fogDensity} }`,
+        'color: #ffaa00; font-weight: bold; font-size: 13px;',
+        'color: #a0d8ef; font-family: monospace; font-size: 12px;'
+    );
+    return info;
+}
+
+/**
+ * Records a calibration data point into an array and copies full array to clipboard
+ */
+export function recordCalibrationPoint() {
+    const info = getSunInfo();
+    const record = {
+        hour: info.hour,
+        time: info.timeFormatted,
+        sun: { ...info.sunPosition },
+        elevation: info.elevationDeg,
+        fogDensity: info.fogDensity
+    };
+
+    const idx = calibrationRecords.findIndex(r => Math.abs(r.hour - record.hour) < 0.05);
+    if (idx >= 0) {
+        calibrationRecords[idx] = record;
+    } else {
+        calibrationRecords.push(record);
+    }
+    calibrationRecords.sort((a, b) => a.hour - b.hour);
+
+    const jsonStr = JSON.stringify(calibrationRecords, null, 2);
+    console.log(
+        `%c📋 [RECORDED CALIBRATION POINTS: ${calibrationRecords.length}]%c\n${jsonStr}`,
+        'color: #55ff55; font-weight: bold; font-size: 13px;',
+        'color: #ffffff; font-family: monospace; font-size: 11px;'
+    );
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jsonStr).catch(() => {});
+    }
+
+    return { records: calibrationRecords, latest: record, jsonStr };
+}
+
+export function getCalibrationPoints() {
+    return calibrationRecords;
+}
+
+export function clearCalibrationPoints() {
+    calibrationRecords.length = 0;
+    console.log('🧹 Cleared all recorded calibration points.');
+    return calibrationRecords;
+}
+
+// 🌐 Expose global developer helpers on window
+if (typeof window !== 'undefined') {
+    window.getSun = getSunInfo;
+    window.logSun = logSunCalibrationPoint;
+    window.setFog = setManualFogDensity;
+    window.getFog = getManualFogDensity;
+    window.clearFog = clearManualFogDensity;
+    window.recordPoint = recordCalibrationPoint;
+    window.getCalibrationPoints = getCalibrationPoints;
+    window.clearCalibrationPoints = clearCalibrationPoints;
+    window.calibrationRecords = calibrationRecords;
+}
+
+export { setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters };
+
+
 

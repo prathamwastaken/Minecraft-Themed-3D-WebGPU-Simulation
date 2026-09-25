@@ -1,6 +1,20 @@
 import './style.css';
 import { initWeatherApp } from './weather.js';
-import { initScene, switchLandscapeTier } from './scene.js';
+import { 
+    initScene, 
+    switchLandscapeTier, 
+    setTimeSpeedMultiplier, 
+    getTimeSpeedMultiplier, 
+    toggleTimePause, 
+    setManualHour, 
+    onTimeUpdate,
+    getSunInfo,
+    logSunCalibrationPoint,
+    recordCalibrationPoint,
+    setManualFogDensity,
+    getManualFogDensity,
+    clearManualFogDensity
+} from './scene.js';
 
 // 1. Initialize 2D Weather UI
 initWeatherApp();
@@ -10,7 +24,7 @@ initScene();
 
 // 3. Setup Graphics & Render Distance HUD Controls
 const currentTier = localStorage.getItem('mc_render_tier') || 'low';
-const tierButtons = document.querySelectorAll('.hud-btn, .tier-btn');
+const tierButtons = document.querySelectorAll('.hud-btn[data-tier], .tier-btn[data-tier]');
 
 function updateActiveTierUI(tier) {
     tierButtons.forEach(btn => {
@@ -42,4 +56,241 @@ if (weatherToggleBtn && appContainer) {
         weatherToggleBtn.classList.toggle('active', isVisible);
     });
 }
+
+// 5. ⏱️ Debug Time Controller HUD (+ / - Speed, Play/Pause, Scrubber)
+const SPEED_STEPS = [
+    { mult: 0.5, label: '0.5x (Slow)' },
+    { mult: 1, label: '1x (Real)' },
+    { mult: 10, label: '10x' },
+    { mult: 60, label: '60x (1m/s)' },
+    { mult: 300, label: '300x (5m/s)' },
+    { mult: 1200, label: '1200x (20m/s)' },
+    { mult: 3600, label: '3600x (1h/s)' },
+    { mult: 7200, label: '7200x (2h/s)' },
+    { mult: 14400, label: '14400x (4h/s)' }
+];
+
+let currentSpeedIndex = 1; // Default: 1x (Real)
+
+const timeHudToggleBtn = document.getElementById('toggle-time-hud');
+const timeHudContainer = document.getElementById('time-controller-hud');
+const timeDisplayElem = document.getElementById('time-hud-display');
+const timeSpeedBadge = document.getElementById('time-speed-badge');
+const speedMinusBtn = document.getElementById('time-speed-minus');
+const speedPlusBtn = document.getElementById('time-speed-plus');
+const playPauseBtn = document.getElementById('time-play-pause');
+const timeSlider = document.getElementById('time-scrub-slider');
+
+// 🌫️ Fog & Sun Calibration HUD Elements
+const sunCoordsDisplay = document.getElementById('sun-coords-display');
+const fogDensitySlider = document.getElementById('fog-density-slider');
+const fogDensityDisplay = document.getElementById('fog-density-display');
+const fogResetBtn = document.getElementById('fog-reset-btn');
+const btnRecordCalibration = document.getElementById('btn-record-calibration');
+const btnCopyCalibration = document.getElementById('btn-copy-calibration');
+const hudCalibrationStatus = document.getElementById('hud-calibration-status');
+
+if (timeHudToggleBtn && timeHudContainer) {
+    timeHudToggleBtn.classList.add('active'); // active on load
+    timeHudToggleBtn.addEventListener('click', () => {
+        const isHidden = timeHudContainer.classList.toggle('hidden');
+        timeHudToggleBtn.classList.toggle('active', !isHidden);
+    });
+}
+
+function updateSpeedUI() {
+    const step = SPEED_STEPS[currentSpeedIndex];
+    setTimeSpeedMultiplier(step.mult);
+    if (timeSpeedBadge) {
+        timeSpeedBadge.textContent = step.label;
+    }
+}
+
+if (speedMinusBtn) {
+    speedMinusBtn.addEventListener('click', () => {
+        if (currentSpeedIndex > 0) {
+            currentSpeedIndex--;
+            updateSpeedUI();
+        }
+    });
+}
+
+if (speedPlusBtn) {
+    speedPlusBtn.addEventListener('click', () => {
+        if (currentSpeedIndex < SPEED_STEPS.length - 1) {
+            currentSpeedIndex++;
+            updateSpeedUI();
+        }
+    });
+}
+
+if (playPauseBtn) {
+    playPauseBtn.addEventListener('click', () => {
+        const isPaused = toggleTimePause();
+        playPauseBtn.textContent = isPaused ? '▶️' : '⏸️';
+        playPauseBtn.title = isPaused ? 'Resume time' : 'Pause time';
+    });
+}
+
+function updateSunCoordsReadout() {
+    if (!sunCoordsDisplay) return;
+    const info = getSunInfo();
+    const sign = info.elevationDeg > 0 ? '+' : '';
+    sunCoordsDisplay.textContent = `X: ${info.sunPosition.x} | Y: ${info.sunPosition.y} | Z: ${info.sunPosition.z} (${sign}${info.elevationDeg}°)`;
+}
+
+// ☀️ Time scrubber with live Sun position console logging
+let isUserDraggingSlider = false;
+let timeLogDebounceTimer = null;
+
+if (timeSlider) {
+    timeSlider.addEventListener('pointerdown', () => { isUserDraggingSlider = true; });
+    window.addEventListener('pointerup', () => { isUserDraggingSlider = false; });
+    timeSlider.addEventListener('input', (e) => {
+        const hour = parseFloat(e.target.value);
+        setManualHour(hour);
+        updateSunCoordsReadout();
+
+        // If fog is in auto mode, update slider & label to match diurnal curve
+        if (getManualFogDensity() === null && fogDensitySlider && fogDensityDisplay) {
+            const info = getSunInfo();
+            fogDensitySlider.value = info.fogDensity.toFixed(2);
+            fogDensityDisplay.textContent = `${info.fogDensity.toFixed(2)} (Auto)`;
+        }
+
+        clearTimeout(timeLogDebounceTimer);
+        timeLogDebounceTimer = setTimeout(() => {
+            logSunCalibrationPoint('Time Slider Scrub');
+        }, 75);
+    });
+
+    timeSlider.addEventListener('change', () => {
+        clearTimeout(timeLogDebounceTimer);
+        logSunCalibrationPoint('Time Slider Released');
+    });
+}
+
+// 🌫️ Fog Density / Intensity slider with live updates and console logging
+let isUserDraggingFogSlider = false;
+let fogLogDebounceTimer = null;
+
+if (fogDensitySlider) {
+    fogDensitySlider.addEventListener('pointerdown', () => { isUserDraggingFogSlider = true; });
+    window.addEventListener('pointerup', () => { isUserDraggingFogSlider = false; });
+
+    fogDensitySlider.addEventListener('input', (e) => {
+        const density = parseFloat(e.target.value);
+        setManualFogDensity(density);
+        if (fogDensityDisplay) {
+            fogDensityDisplay.textContent = density.toFixed(2);
+        }
+        if (fogResetBtn) {
+            fogResetBtn.classList.remove('active');
+        }
+
+        clearTimeout(fogLogDebounceTimer);
+        fogLogDebounceTimer = setTimeout(() => {
+            logSunCalibrationPoint('Fog Slider Adjusted');
+        }, 75);
+    });
+
+    fogDensitySlider.addEventListener('change', () => {
+        clearTimeout(fogLogDebounceTimer);
+        logSunCalibrationPoint('Fog Slider Released');
+    });
+}
+
+// 🔄 Reset fog back to automatic diurnal curve
+if (fogResetBtn) {
+    fogResetBtn.classList.add('active'); // starts in auto mode
+    fogResetBtn.addEventListener('click', () => {
+        clearManualFogDensity();
+        fogResetBtn.classList.add('active');
+        const info = getSunInfo();
+        if (fogDensitySlider) fogDensitySlider.value = info.fogDensity.toFixed(2);
+        if (fogDensityDisplay) fogDensityDisplay.textContent = `${info.fogDensity.toFixed(2)} (Auto)`;
+        logSunCalibrationPoint('Reset to Auto Fog Curve');
+    });
+}
+
+// 📋 Record Calibration Point (Appends to array, copies full JSON to clipboard)
+if (btnRecordCalibration) {
+    btnRecordCalibration.addEventListener('click', () => {
+        const res = recordCalibrationPoint();
+        if (hudCalibrationStatus) {
+            hudCalibrationStatus.textContent = `✅ ${res.records.length} point(s) recorded (copied to clipboard!)`;
+            hudCalibrationStatus.style.color = '#55ff55';
+        }
+        btnRecordCalibration.textContent = '✅ Recorded!';
+        setTimeout(() => {
+            btnRecordCalibration.textContent = '📋 Record Point';
+        }, 1200);
+    });
+}
+
+// 📄 Copy Single Point (Copies current timestamp, Sun coords, & fog density)
+if (btnCopyCalibration) {
+    btnCopyCalibration.addEventListener('click', () => {
+        const info = logSunCalibrationPoint('Copy Single Point Button');
+        const snippet = `{ hour: ${info.hour.toFixed(2)}, time: "${info.timeFormatted}", sunY: ${info.sunPosition.y}, sunElev: ${info.elevationDeg}, fogDensity: ${info.fogDensity} }`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(snippet).catch(() => {});
+        }
+        if (hudCalibrationStatus) {
+            hudCalibrationStatus.textContent = `📄 Copied: ${info.timeFormatted} (${info.fogDensity})`;
+            hudCalibrationStatus.style.color = '#ffff55';
+        }
+        btnCopyCalibration.textContent = '✅ Copied!';
+        setTimeout(() => {
+            btnCopyCalibration.textContent = '📄 Copy Point';
+        }, 1200);
+    });
+}
+
+function formatTimeDisplay(hourFraction) {
+    const totalMinutes = Math.floor(((hourFraction % 24) + 24) % 24 * 60);
+    const hours24 = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    const period = hours24 >= 12 ? 'PM' : 'AM';
+    const hours12 = (hours24 % 12) === 0 ? 12 : hours24 % 12;
+    const padMins = mins < 10 ? '0' + mins : mins;
+
+    let phase = 'Midday';
+    const h = hours24 + mins / 60;
+    if (h < 4.5 || h >= 22.0) phase = 'Midnight';
+    else if (h < 6.5) phase = 'Sunrise';
+    else if (h < 11.5) phase = 'Morning';
+    else if (h < 16.5) phase = 'Midday';
+    else if (h < 18.5) phase = 'Sunset';
+    else if (h < 20.5) phase = 'Twilight';
+    else phase = 'Night';
+
+    return `${hours12}:${padMins} ${period} (${phase})`;
+}
+
+// 🔄 Live HUD Update from Three.js simulation loop
+onTimeUpdate((hourFraction, speed, isPaused) => {
+    if (timeDisplayElem) {
+        timeDisplayElem.textContent = formatTimeDisplay(hourFraction);
+    }
+    if (timeSlider && !isUserDraggingSlider) {
+        timeSlider.value = (((hourFraction % 24) + 24) % 24).toFixed(2);
+    }
+    updateSunCoordsReadout();
+
+    // Sync fog UI to automatic curve if not overridden
+    if (getManualFogDensity() === null && !isUserDraggingFogSlider) {
+        const info = getSunInfo();
+        if (fogDensitySlider) fogDensitySlider.value = info.fogDensity.toFixed(2);
+        if (fogDensityDisplay) fogDensityDisplay.textContent = `${info.fogDensity.toFixed(2)} (Auto)`;
+    }
+});
+
+// Initial boot log
+setTimeout(() => {
+    updateSunCoordsReadout();
+    logSunCalibrationPoint('Application Initialized');
+}, 500);
+
+
 

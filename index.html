@@ -24,7 +24,52 @@
       <button class="hud-btn" id="tier-medium" data-tier="medium">🌲 Balanced (16c)</button>
       <button class="hud-btn" id="tier-ultra" data-tier="ultra">🏔️ Max (32c+)</button>
     </div>
+    <button class="hud-btn" id="toggle-time-hud">⏱️ Time Speed</button>
     <button class="hud-weather-btn" id="toggle-weather-ui">📜 Weather</button>
+  </div>
+
+  <!-- ⏱️ Minecraft Debug Time & Fog Controller HUD -->
+  <div class="time-controller-hud" id="time-controller-hud">
+    <div class="time-hud-header">
+      <span class="time-hud-title">⏱️ Time Elapsed Speed</span>
+      <span class="time-hud-display" id="time-hud-display">12:00 PM (Midday)</span>
+    </div>
+    <div class="time-hud-controls">
+      <button class="time-btn" id="time-speed-minus" title="Decrease speed">-</button>
+      <span class="time-speed-badge" id="time-speed-badge">1x</span>
+      <button class="time-btn" id="time-speed-plus" title="Increase speed">+</button>
+      <button class="time-btn time-btn-play" id="time-play-pause" title="Play / Pause">⏸️</button>
+    </div>
+    <div class="time-slider-row">
+      <span class="time-slider-label">0:00</span>
+      <input type="range" id="time-scrub-slider" min="0" max="24" step="0.05" value="12" class="time-slider" />
+      <span class="time-slider-label">24:00</span>
+    </div>
+
+    <!-- ☀️ Live Sun Position Readout -->
+    <div class="sun-coords-row" id="sun-coords-row">
+      <span class="hud-subtitle">☀️ Sun Pos:</span>
+      <span class="sun-coords-display" id="sun-coords-display">X: 0.0 | Y: 590.0 | Z: 0.0 (Elev: 90°)</span>
+    </div>
+
+    <!-- 🌫️ Interactive Fog Density / Intensity Slider -->
+    <div class="fog-hud-header">
+      <span class="hud-subtitle">🌫️ Fog Density:</span>
+      <span class="fog-density-display" id="fog-density-display">0.35</span>
+      <button class="time-btn-mini" id="fog-reset-btn" title="Reset to auto diurnal curve">Auto</button>
+    </div>
+    <div class="fog-slider-row">
+      <span class="time-slider-label">0.00</span>
+      <input type="range" id="fog-density-slider" min="0.00" max="1.00" step="0.01" value="0.35" class="time-slider fog-slider" />
+      <span class="time-slider-label">1.00</span>
+    </div>
+
+    <!-- 📋 Copy & Record Calibration Points -->
+    <div class="hud-actions-row">
+      <button class="time-btn hud-action-btn" id="btn-record-calibration" title="Record this point and copy all calibration points to clipboard">📋 Record Point</button>
+      <button class="time-btn hud-action-btn" id="btn-copy-calibration" title="Copy current Sun & Fog numbers">📄 Copy Point</button>
+    </div>
+    <div class="hud-calibration-status" id="hud-calibration-status">0 points recorded</div>
   </div>
 
   <main class="app-container">

@@ -1,0 +1,172 @@
+import * as THREE from 'three/webgpu';
+
+// ☀️ Celestial Sun & Moon Orbital System
+let celestialGroup = null;
+let sunMesh = null;
+let moonMesh = null;
+
+// Orbital parameters
+const CELESTIAL_DISTANCE = 590.0;
+const SUN_SIZE = 75.0;
+const MOON_SIZE = 58.0;
+
+// Current & target orbital rotation angles
+let currentCelestialAngle = 0;
+let startCelestialAngle = 0;
+let targetCelestialAngle = 0;
+
+function createSunGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0.0, 'rgba(255, 252, 235, 0.95)');
+    grad.addColorStop(0.20, 'rgba(255, 235, 175, 0.65)');
+    grad.addColorStop(0.50, 'rgba(255, 195, 120, 0.25)');
+    grad.addColorStop(1.0, 'rgba(255, 170, 90, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
+}
+
+export function initCelestial(scene) {
+    if (celestialGroup) {
+        scene.remove(celestialGroup);
+        celestialGroup = null;
+    }
+
+    celestialGroup = new THREE.Group();
+    celestialGroup.renderOrder = 1; // Renders behind clouds
+    celestialGroup.position.set(0, 0, 0);
+
+    // 📐 Front-to-Back orbital axis:
+    // Steve looks forward along +X (Front horizon).
+    // The sun rises from the FRONT horizon (+X) at 6:00 AM, arcs overhead, and sets in the back (-X) at 6:00 PM.
+    // Tilting around the X-axis (rotation.x = 0.32) makes the overhead arc lean slightly to the RIGHT side (+Z) of Steve's view!
+    celestialGroup.rotation.order = 'YXZ';
+    celestialGroup.rotation.x = 0.32;   // Lean the overhead trajectory slightly towards the right side of the screen
+    celestialGroup.rotation.y = 0.0;
+    celestialGroup.rotation.z = 0.0;
+
+    // ☀️ 1. Authentic Minecraft Pixel-Art Sun Face & Radiant Halo
+    const textureLoader = new THREE.TextureLoader();
+    const sunTexture = textureLoader.load('/textures/environment/sun.png');
+    sunTexture.magFilter = THREE.NearestFilter;
+    sunTexture.minFilter = THREE.NearestFilter;
+    sunTexture.generateMipmaps = false;
+
+    const sunGeometry = new THREE.PlaneGeometry(SUN_SIZE, SUN_SIZE);
+    const sunMaterial = new THREE.MeshBasicMaterial({
+        map: sunTexture,
+        color: 0xffffff,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false // Unaffected by distance fog so it stays sharp in the sky
+    });
+
+    sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
+    // Position Sun at the top (+Y) at 12:00 PM Noon
+    sunMesh.position.set(0, CELESTIAL_DISTANCE, 0);
+    sunMesh.rotation.x = Math.PI / 2; // Face inward toward Steve
+    sunMesh.rotation.z = Math.PI / 4; // 45-degree diamond rotation like in BSL screenshot
+    celestialGroup.add(sunMesh);
+
+    // Radiant Sun Halo / Bloom Flare
+    const glowTexture = createSunGlowTexture();
+    const glowGeometry = new THREE.PlaneGeometry(SUN_SIZE * 4.6, SUN_SIZE * 4.6);
+    const glowMaterial = new THREE.MeshBasicMaterial({
+        map: glowTexture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false
+    });
+    const sunGlow = new THREE.Mesh(glowGeometry, glowMaterial);
+    sunGlow.position.set(0, CELESTIAL_DISTANCE - 1.0, 0);
+    sunGlow.rotation.x = Math.PI / 2;
+    celestialGroup.add(sunGlow);
+
+    // 🌙 2. Authentic Minecraft Moon Phases (Full Moon: 1/4 width, 1/2 height)
+    const moonTexture = textureLoader.load('/textures/environment/moon_phases.png');
+    moonTexture.magFilter = THREE.NearestFilter;
+    moonTexture.minFilter = THREE.NearestFilter;
+    moonTexture.generateMipmaps = false;
+    moonTexture.repeat.set(0.25, 0.5); // 4x2 moon phases atlas (Phase 0: Full Moon)
+    moonTexture.offset.set(0.0, 0.5);
+
+    const moonGeometry = new THREE.PlaneGeometry(MOON_SIZE, MOON_SIZE);
+    const moonMaterial = new THREE.MeshBasicMaterial({
+        map: moonTexture,
+        color: 0xffffff,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false
+    });
+
+    moonMesh = new THREE.Mesh(moonGeometry, moonMaterial);
+    // Position Moon directly opposite the Sun (-Y)
+    moonMesh.position.set(0, -CELESTIAL_DISTANCE, 0);
+    moonMesh.rotation.x = -Math.PI / 2; // Face inward toward Steve
+    celestialGroup.add(moonMesh);
+
+    scene.add(celestialGroup);
+    console.log('☀️ Celestial System (Sun & Moon) initialized: Rises in Front (+X), leans Right (+Z).');
+    return celestialGroup;
+}
+
+// 📐 Convert 24-hour time to celestial rotation angle (in radians)
+// 6:00 AM (Sunrise)   -> -PI / 2 rad (Sun rises on the FRONT horizon +X)
+// 12:00 PM (Noon)     -> 0 rad (Sun is overhead, leaning slightly to the right)
+// 6:00 PM (Sunset)    -> +PI / 2 rad (Sun sets on the back horizon -X)
+// 12:00 AM (Midnight) -> PI rad (Moon is overhead, Sun is under)
+export function calculateCelestialAngle(hourFraction) {
+    const normalizedHour = ((hourFraction % 24) + 24) % 24;
+    return ((normalizedHour - 12.0) / 24.0) * (Math.PI * 2);
+}
+
+export function setCelestialTargetAngle(hourFraction) {
+    const desiredAngle = calculateCelestialAngle(hourFraction);
+    
+    // Forward-only rotation diff so the celestial sphere always spins forward
+    const diff = (desiredAngle - (currentCelestialAngle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+    // Add 1 extra full spin (2 * PI) during timelapse for dramatic celestial travel
+    targetCelestialAngle = currentCelestialAngle + diff + (Math.PI * 2);
+    startCelestialAngle = currentCelestialAngle;
+}
+
+export function setCelestialAngleImmediate(hourFraction) {
+    const angle = calculateCelestialAngle(hourFraction);
+    currentCelestialAngle = angle;
+    startCelestialAngle = angle;
+    targetCelestialAngle = angle;
+    if (celestialGroup) {
+        celestialGroup.rotation.z = angle;
+    }
+}
+
+export function updateCelestialTransition(ease) {
+    if (!celestialGroup) return;
+    currentCelestialAngle = startCelestialAngle + (targetCelestialAngle - startCelestialAngle) * ease;
+    // Rotate around Z axis so it travels Front -> Top -> Back
+    celestialGroup.rotation.z = currentCelestialAngle;
+}
+
+export function updateCelestialIdle(delta) {
+    if (!celestialGroup) return;
+    // Continuous idle orbital progression
+    currentCelestialAngle += (delta / 86400) * (Math.PI * 2);
+    celestialGroup.rotation.z = currentCelestialAngle;
+}
+
+export function getSunWorldPosition(targetVec = new THREE.Vector3()) {
+    if (sunMesh) {
+        sunMesh.updateWorldMatrix(true, false);
+        sunMesh.getWorldPosition(targetVec);
+    }
+    return targetVec;
+}
+
