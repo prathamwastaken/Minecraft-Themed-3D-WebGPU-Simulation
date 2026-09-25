@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
+    positionLocal,
     positionWorld,
     normalLocal,
     vec2,
@@ -18,6 +19,7 @@ import {
     length,
     smoothstep,
     step,
+    fract,
     cameraPosition,
     attribute
 } from 'three/tsl';
@@ -43,11 +45,13 @@ const uSunColor = uniform(new THREE.Color(0xfff4e5));
 const uAmbientColor = uniform(new THREE.Color(0x87ceeb));
 const uSkyColor = uniform(new THREE.Color(0x87ceeb));
 const uCameraWorldPos = uniform(new THREE.Vector3(0, 0, 0));
+const uCameraXZ = uniform(new THREE.Vector2(0, 0));
+const uWindOffset = uniform(new THREE.Vector2(0, 0));
 
 // BSL sunSkyVisibility equivalent (1.0 = day, 0.0 = night)
 const uSunVisibility = uniform(1.0);
 
-// Wind drift accumulator
+// Wind drift accumulator (drifts forward towards the mountain horizon +X, +Z)
 let windX = 0;
 let windZ = 0;
 const WIND_SPEED_X = 2.4;
@@ -127,6 +131,7 @@ function buildCloudInstances(cells, occupancy) {
     
     // Calculate AO data (neighbor info) for each block
     const aoData = new Float32Array(cloudInstanceCount * 4);
+    const basePosData = new Float32Array(cloudInstanceCount * 2);
     const dummy = new THREE.Object3D();
 
     const cloudMat = createBSLCloudMaterial();
@@ -148,6 +153,9 @@ function buildCloudInstances(cells, occupancy) {
         dummy.updateMatrix();
         cloudInstancedMesh.setMatrixAt(i, dummy.matrix);
 
+        basePosData[i * 2 + 0] = worldX;
+        basePosData[i * 2 + 1] = worldZ;
+
         // AO: encode neighbor presence for each side
         const px = hasNeighbor(occupancy, cell.x, cell.z, 1, 0) ? 1.0 : 0.0;
         const nx = hasNeighbor(occupancy, cell.x, cell.z, -1, 0) ? 1.0 : 0.0;
@@ -165,8 +173,12 @@ function buildCloudInstances(cells, occupancy) {
     const aoAttr = new THREE.InstancedBufferAttribute(aoData, 4);
     cloudInstancedMesh.geometry.setAttribute('aNeighborAO', aoAttr);
 
+    // Store base positions for seamless GPU wrapping
+    const basePosAttr = new THREE.InstancedBufferAttribute(basePosData, 2);
+    cloudInstancedMesh.geometry.setAttribute('aBasePos', basePosAttr);
+
     cloudsGroup.add(cloudInstancedMesh);
-    console.log('☁️ BSL 10.1.5 Authentic 3D Blocky Volumetric Clouds initialized.');
+    console.log('☁️ BSL 10.1.5 Authentic 3D Blocky Volumetric Clouds initialized with seamless continuous wrapping.');
 }
 
 function buildProceduralClouds() {
@@ -195,6 +207,26 @@ function createBSLCloudMaterial() {
         depthTest: true,
         side: THREE.FrontSide,
         fog: false
+    });
+
+    const cloudPositionShader = Fn(() => {
+        const basePos = attribute('aBasePos', 'vec2');
+
+        // Total displacement relative to camera
+        const totalPos = basePos.add(uWindOffset).sub(uCameraXZ);
+
+        const halfWidth = float(CLOUD_GRID_OFFSET);
+        const fullWidth = float(CLOUD_GRID_SIZE * CLOUD_BLOCK_SIZE);
+
+        // Modulo wrap relative position into [-halfWidth, +halfWidth]
+        const norm = totalPos.add(halfWidth).div(fullWidth);
+        const wrappedRel = fract(norm).mul(fullWidth).sub(halfWidth);
+
+        // Target world XZ position
+        const targetWorldXZ = uCameraXZ.add(wrappedRel);
+        const shiftXZ = targetWorldXZ.sub(basePos);
+
+        return positionLocal.add(vec3(shiftXZ.x, float(0.0), shiftXZ.y));
     });
 
     const cloudShader = Fn(() => {
@@ -304,6 +336,7 @@ function createBSLCloudMaterial() {
         return vec4(blendedColor, finalAlpha);
     });
 
+    material.positionNode = cloudPositionShader();
     material.colorNode = cloudShader();
     return material;
 }
@@ -326,25 +359,20 @@ export function updateClouds(delta, cameraPos, sunWorldPos) {
 
     if (cameraPos) {
         uCameraWorldPos.value.copy(cameraPos);
+        uCameraXZ.value.set(cameraPos.x, cameraPos.z);
     }
 
+    // Continuous wind drift towards the mountain horizon (+X forward, +Z cross-breeze)
     windX += delta * WIND_SPEED_X;
     windZ += delta * WIND_SPEED_Z;
 
     const tileWidth = CLOUD_GRID_SIZE * CLOUD_BLOCK_SIZE;
-    if (windX > tileWidth) windX -= tileWidth;
-    if (windZ > tileWidth) windZ -= tileWidth;
+    if (windX >= tileWidth) windX -= tileWidth;
+    if (windX < 0) windX += tileWidth;
+    if (windZ >= tileWidth) windZ -= tileWidth;
+    if (windZ < 0) windZ += tileWidth;
 
-    if (cameraPos) {
-        const snapX = Math.floor((cameraPos.x + windX) / CLOUD_BLOCK_SIZE) * CLOUD_BLOCK_SIZE;
-        const snapZ = Math.floor((cameraPos.z + windZ) / CLOUD_BLOCK_SIZE) * CLOUD_BLOCK_SIZE;
-
-        cloudsGroup.position.set(
-            snapX - windX,
-            0,
-            snapZ - windZ
-        );
-    }
+    uWindOffset.value.set(windX, windZ);
 
     if (sunWorldPos) {
         uSunDirection.value.copy(sunWorldPos).normalize();
