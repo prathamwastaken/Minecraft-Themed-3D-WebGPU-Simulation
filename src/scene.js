@@ -767,7 +767,7 @@ export async function switchLandscapeTier(tier) {
         sceneRef.add(newModel);
 
         // Spawn our custom dynamic campfire
-        const cfCenter = new THREE.Vector3(2.0, 0.0, 0.43);
+        const cfCenter = new THREE.Vector3(2.0, 0.05, 0.43);
 
         const group = initCampfire(sceneRef, cfCenter);
         // Scale it up slightly so our 3D logs envelope and hide any remaining baked-in 2D logs
