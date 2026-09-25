@@ -132,6 +132,7 @@ function buildCloudInstances(cells, occupancy) {
     const cloudMat = createBSLCloudMaterial();
     cloudInstancedMesh = new THREE.InstancedMesh(boxGeo, cloudMat, cloudInstanceCount);
     cloudInstancedMesh.frustumCulled = false;
+    cloudInstancedMesh.renderOrder = -1; // Ensure clouds render BEFORE other transparent objects (like smoke)
 
     for (let i = 0; i < cloudInstanceCount; i++) {
         const cell = cells[i];
