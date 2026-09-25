@@ -117,10 +117,12 @@ export function initCampfire(scene, position) {
     const fireGeo = new THREE.PlaneGeometry(1.0, 1.0);
     const fireMesh1 = new THREE.Mesh(fireGeo, fireMaterial);
     fireMesh1.position.y = 0.5;
+    fireMesh1.renderOrder = 9; // Render on top of clouds
     
     const fireMesh2 = new THREE.Mesh(fireGeo, fireMaterial);
     fireMesh2.position.y = 0.5;
     fireMesh2.rotation.y = Math.PI / 2;
+    fireMesh2.renderOrder = 9; // Render on top of clouds
 
     campfireGroup.add(fireMesh1);
     campfireGroup.add(fireMesh2);
@@ -148,6 +150,7 @@ export function initCampfire(scene, position) {
         // Clone the material so each particle can have a different opacity/texture
         const sprite = new THREE.Mesh(smokeGeo, smokeMat.clone());
         sprite.visible = false;
+        sprite.renderOrder = 10; // Ensure smoke renders on top of clouds
         campfireGroup.add(sprite);
         smokeParticles.push({
             mesh: sprite,
