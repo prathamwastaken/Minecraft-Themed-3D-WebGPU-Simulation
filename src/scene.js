@@ -178,7 +178,7 @@ export async function initScene() {
         80.0,
         window.innerWidth / window.innerHeight,
         0.1,
-        1000
+        4000
     );
     camera.position.set(-1.35, 1.98, -3.40); // Exact calibrated position
     camera.lookAt(9.79, 1.23, -4.23);       // Look towards calibrated horizon target

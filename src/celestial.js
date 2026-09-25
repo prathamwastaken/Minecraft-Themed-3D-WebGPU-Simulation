@@ -6,9 +6,11 @@ let sunMesh = null;
 let moonMesh = null;
 
 // Orbital parameters
-const CELESTIAL_DISTANCE = 590.0;
-const SUN_SIZE = 75.0;
-const MOON_SIZE = 58.0;
+// Pushed to 1800.0 so the celestial bodies orbit safely beyond the furthest mountains in Ultra tier (which reach ~910 units)
+const CELESTIAL_DISTANCE = 1800.0;
+// Scaled proportionally (ratio 1800 / 590 = 3.05085) so angular size on screen remains visually identical
+const SUN_SIZE = 228.8;
+const MOON_SIZE = 177.0;
 
 // Current & target orbital rotation angles
 let currentCelestialAngle = 0;
@@ -85,7 +87,7 @@ export function initCelestial(scene) {
         fog: false
     });
     const sunGlow = new THREE.Mesh(glowGeometry, glowMaterial);
-    sunGlow.position.set(0, CELESTIAL_DISTANCE - 1.0, 0);
+    sunGlow.position.set(0, CELESTIAL_DISTANCE - 2.0, 0);
     sunGlow.rotation.x = Math.PI / 2;
     celestialGroup.add(sunGlow);
 
