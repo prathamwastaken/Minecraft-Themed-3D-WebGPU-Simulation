@@ -9,6 +9,7 @@ import { initSakuraPetals, updateSakuraPetals, setPetalsTargetTint, setPetalsTin
 import { initCelestial, setCelestialTargetAngle, setCelestialAngleImmediate, updateCelestialTransition, updateCelestialIdle, getSunWorldPosition } from './celestial.js';
 import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
 import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters } from './fog.js';
+import { initCampfire, updateCampfire } from './campfire.js';
 
 
 // 🌸 BSL-style Foliage & Cherry Blossom Waving Shader Node (Three Shading Language)
@@ -64,8 +65,8 @@ const timeListeners = new Set();
 // 🌌 24-Hour Diurnal Atmosphere Timeline & State
 let sceneRef = null;
 let sunLightRef = null;
-let ambientLightRef = null;
 let campfireLightRef = null;
+let ambientLightRef = null;
 
 const ATMOSPHERE_TIMELINE = [
     { hour: 0.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 3.4, petalTint: 0x382230 }, // Midnight
@@ -218,8 +219,11 @@ export async function initScene() {
 
     // (5x5 Greybox blocks replaced with real 3D Minecraft Mountain Landscape GLB)
 
-    // Warm Amber Firelight (Positioned dynamically at the 3D Campfire mesh)
-    // Campfire light removed as requested
+    // Warm Amber Firelight
+    const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
+    campfireLightRef = campfireLight;
+    campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
+    scene.add(campfireLight);
 
     // 🌸 Initialize Sakura Petal Particle Emitter
     const petalsGroup = initSakuraPetals(scene);
@@ -401,8 +405,18 @@ export async function initScene() {
 
 
         const timeSec = (time || performance.now()) / 1000;
+
+        // 🔥 Organic Firelight Flicker
+        if (campfireLightRef) {
+            const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
+            campfireLightRef.intensity = Math.max(0.4, baseCampfireIntensity + flicker);
+        }
+
         // 🌸 Update Falling Sakura Petals
         updateSakuraPetals(delta, timeSec);
+
+        // 🔥 Update Campfire & Smoke
+        updateCampfire(delta, camera.position);
 
         // ☁️ Update 3D Blocky Clouds (Wind drift & Sun parting)
         updateClouds(delta, camera.position, sunLightRef ? sunLightRef.position : null);
@@ -593,6 +607,7 @@ export function setClockTimeTo(hours, minutes) {
 
     // Set target colors & intensities for smooth transition
     targetSkyColor.copy(atmosphere.skyColor);
+    targetCampfireIntensity = atmosphere.campfireIntensity;
     targetSunColor.copy(atmosphere.sunColor);
     targetSunIntensity = atmosphere.sunIntensity;
     targetAmbientColor.copy(atmosphere.ambientColor);
@@ -755,19 +770,41 @@ export async function switchLandscapeTier(tier) {
         currentLandscapeModel = newModel;
         sceneRef.add(newModel);
 
-        // Find and completely remove all static GLTF campfire parts
-        const campfiresToRemove = [];
+        // Find the marker the user placed to locate the baked-in campfire
+        let markerMesh = null;
         newModel.traverse((child) => {
-            if (child.name && child.name.toLowerCase().includes('campfire')) {
-                campfiresToRemove.push(child);
+            if (child.name && (child.name.toLowerCase().includes('marker') || child.name.toLowerCase().includes('campfire'))) {
+                markerMesh = child;
+            }
+            
+            // Also if materials contain campfire, hide them just in case they are separated
+            if (child.isMesh && child.material) {
+                const materials = Array.isArray(child.material) ? child.material : [child.material];
+                materials.forEach(mat => {
+                    const n = (mat.name || '').toLowerCase() + '_' + (mat.map ? mat.map.name : '').toLowerCase();
+                    if (n.includes('campfire')) {
+                        mat.visible = false;
+                        mat.needsUpdate = true;
+                    }
+                });
             }
         });
 
-        if (campfiresToRemove.length > 0) {
-            // Actually remove the old meshes from the GLTF scene
-            campfiresToRemove.forEach(cf => {
-                if (cf.parent) cf.parent.remove(cf);
-            });
+        if (markerMesh && campfireLightRef) {
+            const cfBox = new THREE.Box3().setFromObject(markerMesh);
+            const cfCenter = cfBox.getCenter(new THREE.Vector3());
+
+            // Light goes slightly above
+            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
+            
+            // Hide the marker itself
+            markerMesh.visible = false;
+            
+            // Spawn our custom dynamic campfire exactly on the marker
+            const group = initCampfire(sceneRef, cfCenter);
+            
+            // Scale it up slightly so our 3D logs envelope and hide the baked-in 2D logs
+            group.scale.set(1.05, 1.05, 1.05);
         }
 
         console.log(`Graphics tier "${tier}" applied successfully!`);
