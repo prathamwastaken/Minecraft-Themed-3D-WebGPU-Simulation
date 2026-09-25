@@ -66,23 +66,24 @@ const timeListeners = new Set();
 let sceneRef = null;
 let sunLightRef = null;
 let campfireLightRef = null;
+let campfireGlowRef = null;
 let ambientLightRef = null;
 
 const ATMOSPHERE_TIMELINE = [
-    { hour: 0.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 3.4, petalTint: 0x382230 }, // Midnight
-    { hour: 4.5, sky: 0x090e1c, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x141f36, ambInt: 0.12, fireInt: 3.2, petalTint: 0x3d2737 }, // Late Night
-    { hour: 5.2, sky: 0x2e1a38, sunColor: 0xffaa5e, sunInt: 0.40, ambColor: 0x221a36, ambInt: 0.18, fireInt: 2.8, petalTint: 0x5a3750 }, // First Dawn
-    { hour: 5.7, sky: 0xf59a38, sunColor: 0xffd17a, sunInt: 1.50, ambColor: 0xffb86c, ambInt: 0.50, fireInt: 2.4, petalTint: 0xffeed0 }, // Golden Horizon Dawn
-    { hour: 6.1, sky: 0xf7be68, sunColor: 0xfff3cc, sunInt: 1.85, ambColor: 0xffdf99, ambInt: 0.62, fireInt: 2.0, petalTint: 0xfff0db }, // Peak Radiant Golden Sunrise (BSL Reference Match!)
-    { hour: 7.0, sky: 0xf6d68e, sunColor: 0xfff8e0, sunInt: 1.65, ambColor: 0xfff0d0, ambInt: 0.55, fireInt: 1.5, petalTint: 0xffffff }, // Morning Golden Hour
-    { hour: 8.0, sky: 0xb4def8, sunColor: 0xfff6ea, sunInt: 1.52, ambColor: 0xf0f7ff, ambInt: 0.48, fireInt: 1.2, petalTint: 0xffffff }, // Morning Sky Transition
-    { hour: 9.0, sky: 0x90caf9, sunColor: 0xfff4e8, sunInt: 1.48, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.1, petalTint: 0xffffff }, // Bright Morning Blue
-    { hour: 12.0, sky: 0x87ceeb, sunColor: 0xfff4e5, sunInt: 1.45, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.0, petalTint: 0xffffff }, // Bright Midday
-    { hour: 16.5, sky: 0x87ceeb, sunColor: 0xffeedd, sunInt: 1.40, ambColor: 0xffffff, ambInt: 0.42, fireInt: 1.2, petalTint: 0xffffff }, // Late Afternoon
-    { hour: 17.5, sky: 0xff6b35, sunColor: 0xff4500, sunInt: 1.25, ambColor: 0xff7b54, ambInt: 0.35, fireInt: 2.0, petalTint: 0xfca3b7 }, // Vibrant Fiery Sunset
-    { hour: 19.0, sky: 0x3a1c52, sunColor: 0x9d4edd, sunInt: 0.40, ambColor: 0x241442, ambInt: 0.20, fireInt: 2.9, petalTint: 0x6b425b }, // Twilight / Dusk
-    { hour: 20.5, sky: 0x0e1424, sunColor: 0x90b4ce, sunInt: 0.20, ambColor: 0x141d30, ambInt: 0.12, fireInt: 3.3, petalTint: 0x402534 }, // Nightfall
-    { hour: 24.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 3.4, petalTint: 0x382230 }  // Midnight Wrap
+    { hour: 0.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 7.0, petalTint: 0x382230 }, // Midnight
+    { hour: 4.5, sky: 0x090e1c, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x141f36, ambInt: 0.12, fireInt: 6.6, petalTint: 0x3d2737 }, // Late Night
+    { hour: 5.2, sky: 0x2e1a38, sunColor: 0xffaa5e, sunInt: 0.40, ambColor: 0x221a36, ambInt: 0.18, fireInt: 5.5, petalTint: 0x5a3750 }, // First Dawn
+    { hour: 5.7, sky: 0xf59a38, sunColor: 0xffd17a, sunInt: 1.50, ambColor: 0xffb86c, ambInt: 0.50, fireInt: 4.6, petalTint: 0xffeed0 }, // Golden Horizon Dawn
+    { hour: 6.1, sky: 0xf7be68, sunColor: 0xfff3cc, sunInt: 1.85, ambColor: 0xffdf99, ambInt: 0.62, fireInt: 3.8, petalTint: 0xfff0db }, // Peak Radiant Golden Sunrise
+    { hour: 7.0, sky: 0xf6d68e, sunColor: 0xfff8e0, sunInt: 1.65, ambColor: 0xfff0d0, ambInt: 0.55, fireInt: 2.8, petalTint: 0xffffff }, // Morning Golden Hour
+    { hour: 8.0, sky: 0xb4def8, sunColor: 0xfff6ea, sunInt: 1.52, ambColor: 0xf0f7ff, ambInt: 0.48, fireInt: 2.2, petalTint: 0xffffff }, // Morning Sky Transition
+    { hour: 9.0, sky: 0x90caf9, sunColor: 0xfff4e8, sunInt: 1.48, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.8, petalTint: 0xffffff }, // Bright Morning Blue
+    { hour: 12.0, sky: 0x87ceeb, sunColor: 0xfff4e5, sunInt: 1.45, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.5, petalTint: 0xffffff }, // Bright Midday
+    { hour: 16.5, sky: 0x87ceeb, sunColor: 0xffeedd, sunInt: 1.40, ambColor: 0xffffff, ambInt: 0.42, fireInt: 2.0, petalTint: 0xffffff }, // Late Afternoon
+    { hour: 17.5, sky: 0xff6b35, sunColor: 0xff4500, sunInt: 1.25, ambColor: 0xff7b54, ambInt: 0.35, fireInt: 4.2, petalTint: 0xfca3b7 }, // Vibrant Fiery Sunset
+    { hour: 19.0, sky: 0x3a1c52, sunColor: 0x9d4edd, sunInt: 0.40, ambColor: 0x241442, ambInt: 0.20, fireInt: 5.8, petalTint: 0x6b425b }, // Twilight / Dusk
+    { hour: 20.5, sky: 0x0e1424, sunColor: 0x90b4ce, sunInt: 0.20, ambColor: 0x141d30, ambInt: 0.12, fireInt: 6.6, petalTint: 0x402534 }, // Nightfall
+    { hour: 24.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 7.0, petalTint: 0x382230 }  // Midnight Wrap
 ];
 
 function getAtmosphereState(hourFraction) {
@@ -219,11 +220,17 @@ export async function initScene() {
 
     // (5x5 Greybox blocks replaced with real 3D Minecraft Mountain Landscape GLB)
 
-    // Warm Amber Firelight
-    const campfireLight = new THREE.PointLight(0xff7722, 2.5, 8, 2);
+    // 🔥 Warm Amber Firelight (Primary Core Flame)
+    const campfireLight = new THREE.PointLight(0xff7722, 5.5, 26, 1.3);
     campfireLightRef = campfireLight;
-    campfireLight.position.set(1.5, 1.0, 0.5); // Sits right above the flame
+    campfireLight.position.set(2.0, 0.95, 0.43); // Sits right in the flame
     scene.add(campfireLight);
+
+    // 🌟 Campfire Ambient Bounce & Wide Campsite Illumination
+    const campfireGlow = new THREE.PointLight(0xffaa44, 2.2, 28, 1.0);
+    campfireGlowRef = campfireGlow;
+    campfireGlow.position.set(2.0, 1.45, 0.43); // Sits slightly higher to illuminate campsite and tree canopy
+    scene.add(campfireGlow);
 
     // 🌸 Initialize Sakura Petal Particle Emitter
     const petalsGroup = initSakuraPetals(scene);
@@ -406,10 +413,13 @@ export async function initScene() {
 
         const timeSec = (time || performance.now()) / 1000;
 
-        // 🔥 Organic Firelight Flicker
+        // 🔥 Organic Multi-Harmonic Firelight Flicker
         if (campfireLightRef) {
-            const flicker = Math.sin(timeSec * 14) * 0.3 + Math.sin(timeSec * 27) * 0.2 + (Math.random() - 0.5) * 0.15;
-            campfireLightRef.intensity = Math.max(0.4, baseCampfireIntensity + flicker);
+            const flicker = Math.sin(timeSec * 13) * 0.45 + Math.sin(timeSec * 29) * 0.28 + (Math.random() - 0.5) * 0.20;
+            campfireLightRef.intensity = Math.max(0.6, baseCampfireIntensity + flicker);
+            if (campfireGlowRef) {
+                campfireGlowRef.intensity = Math.max(0.3, (baseCampfireIntensity * 0.35) + flicker * 0.22);
+            }
         }
 
         // 🌸 Update Falling Sakura Petals
@@ -775,8 +785,12 @@ export async function switchLandscapeTier(tier) {
         group.renderOrder = 10;
 
         if (campfireLightRef) {
-            // Light goes slightly above the flames
-            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.6, cfCenter.z);
+            // Core flame light
+            campfireLightRef.position.set(cfCenter.x, cfCenter.y + 0.95, cfCenter.z);
+        }
+        if (campfireGlowRef) {
+            // Elevated campsite ambient glow
+            campfireGlowRef.position.set(cfCenter.x, cfCenter.y + 1.45, cfCenter.z);
         }
 
         console.log(`Graphics tier "${tier}" applied successfully!`);
