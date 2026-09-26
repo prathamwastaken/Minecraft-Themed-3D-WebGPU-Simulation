@@ -1,10 +1,11 @@
 // =========================================================================
 // 🔊 Minecraft Atmospheric Audio Engine (Campfire, Rain, Thunder, Wind)
 // - Real Minecraft 1.21 .ogg audio buffers for campfire, rain, thunder & wind
-// - Web Audio API with smooth gain ramps (zero pop/click)
-// - Spatial and pitch randomized crackles for living campfire
+// - 100% Seamless Gapless Looping Rain (Stitched & crossfaded 8 rain clips)
+// - Native hardware looping on C++ audio thread (zero stutter, zero pauses)
+// - setTargetAtTime real-time gain smoothing (eliminates linear ramp audio drops)
+// - Output Audio Device Routing (setSinkId & Headphone auto-detection)
 // - Lightning strike-synced rolling thunder (speed-of-sound delay)
-// - User interaction autoplay unlock & master mute toggle
 // =========================================================================
 
 let audioCtx = null;
@@ -22,7 +23,11 @@ const buffers = {
     wind: []
 };
 
+let seamlessRainBuffer = null;
+let seamlessWindBuffer = null;
+
 let isMuted = localStorage.getItem('mc_audio_muted') === 'true';
+let preferredDeviceId = localStorage.getItem('mc_audio_device_id') || '';
 let isInitialized = false;
 let campfireTimer = null;
 let rainSource = null;
@@ -39,7 +44,11 @@ const SOUND_FILES = {
         '/sounds/rain1.ogg',
         '/sounds/rain2.ogg',
         '/sounds/rain3.ogg',
-        '/sounds/rain4.ogg'
+        '/sounds/rain4.ogg',
+        '/sounds/rain5.ogg',
+        '/sounds/rain6.ogg',
+        '/sounds/rain7.ogg',
+        '/sounds/rain8.ogg'
     ],
     thunder: [
         '/sounds/thunder1.ogg',
@@ -52,6 +61,78 @@ const SOUND_FILES = {
         '/sounds/wind3.ogg'
     ]
 };
+
+/**
+ * Stitches multiple audio buffers into one continuous seamless loop with crossfades
+ */
+function stitchSeamlessLoop(ctx, bufferList, crossfadeDuration = 0.25) {
+    if (!bufferList || bufferList.length === 0) return null;
+    if (bufferList.length === 1) return bufferList[0];
+
+    const sampleRate = bufferList[0].sampleRate;
+    const numChannels = bufferList[0].numberOfChannels;
+    const crossfadeSamples = Math.floor(crossfadeDuration * sampleRate);
+
+    // Calculate total sample length
+    let totalSamples = 0;
+    for (let i = 0; i < bufferList.length; i++) {
+        totalSamples += bufferList[i].length - (i > 0 ? crossfadeSamples : 0);
+    }
+    totalSamples -= crossfadeSamples; // tail-to-head overlap
+
+    if (totalSamples <= crossfadeSamples) return bufferList[0];
+
+    const stitched = ctx.createBuffer(numChannels, totalSamples, sampleRate);
+
+    for (let ch = 0; ch < numChannels; ch++) {
+        const outData = stitched.getChannelData(ch);
+        let writeOffset = 0;
+
+        for (let b = 0; b < bufferList.length; b++) {
+            const inBuf = bufferList[b];
+            const inData = inBuf.getChannelData(Math.min(ch, inBuf.numberOfChannels - 1));
+            const inLen = inData.length;
+
+            if (b === 0) {
+                for (let i = 0; i < inLen; i++) {
+                    if (writeOffset + i < totalSamples) {
+                        outData[writeOffset + i] = inData[i];
+                    }
+                }
+                writeOffset += inLen - crossfadeSamples;
+            } else {
+                // Crossfade seam with previous clip
+                for (let i = 0; i < crossfadeSamples; i++) {
+                    const idx = writeOffset + i;
+                    if (idx < totalSamples) {
+                        const alpha = i / crossfadeSamples;
+                        outData[idx] = outData[idx] * (1.0 - alpha) + inData[i] * alpha;
+                    }
+                }
+                // Copy body of current clip
+                for (let i = crossfadeSamples; i < inLen; i++) {
+                    const idx = writeOffset + i;
+                    if (idx < totalSamples) {
+                        outData[idx] = inData[i];
+                    }
+                }
+                writeOffset += inLen - crossfadeSamples;
+            }
+        }
+
+        // Crossfade tail into head for seamless loop boundary
+        for (let i = 0; i < crossfadeSamples; i++) {
+            const headIdx = i;
+            const tailIdx = totalSamples - crossfadeSamples + i;
+            if (headIdx < totalSamples && tailIdx < totalSamples) {
+                const alpha = i / crossfadeSamples;
+                outData[headIdx] = outData[tailIdx] * (1.0 - alpha) + outData[headIdx] * alpha;
+            }
+        }
+    }
+
+    return stitched;
+}
 
 /**
  * Initializes the Web Audio API context and loads all Minecraft sound buffers
@@ -83,27 +164,33 @@ export async function initAudio() {
         rainGain.connect(masterGain);
 
         thunderGain = audioCtx.createGain();
-        thunderGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+        thunderGain.gain.setValueAtTime(1.1, audioCtx.currentTime);
         thunderGain.connect(masterGain);
 
         windGain = audioCtx.createGain();
         windGain.gain.setValueAtTime(0.0, audioCtx.currentTime);
         windGain.connect(masterGain);
 
-        // Preload sound buffers asynchronously
+        // Preload sound buffers
         await loadAllBuffers();
+
+        // Stitch rain clips into one seamless, continuous loop
+        seamlessRainBuffer = stitchSeamlessLoop(audioCtx, buffers.rain, 0.25);
+        seamlessWindBuffer = stitchSeamlessLoop(audioCtx, buffers.wind, 0.35);
+
+        // Start continuous background loop sources (infinite hardware loop)
+        startContinuousRainLoop();
+        startContinuousWindLoop();
 
         // Start ambient campfire crackle scheduler
         scheduleCampfireCrackle();
 
-        // Start continuous background loop sources (gain-controlled)
-        startRainLoop();
-        startWindLoop();
+        // Auto-detect and route to headphones if available
+        await configureAudioOutputDevice();
 
         isInitialized = true;
-        console.log('🔊 Minecraft Audio Engine initialized successfully.');
+        console.log('🔊 Minecraft Audio Engine initialized with seamless rain & output routing.');
 
-        // Dispatch status update for UI buttons
         notifyAudioStatus();
 
     } catch (err) {
@@ -150,11 +237,9 @@ function scheduleCampfireCrackle() {
 
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
-            // Slight pitch randomize (0.92x to 1.08x) for natural organic wood crackles
             src.playbackRate.value = 0.92 + Math.random() * 0.16;
 
             const gain = audioCtx.createGain();
-            // Random volume fluctuation per crackle
             gain.gain.value = 0.5 + Math.random() * 0.4;
 
             src.connect(gain);
@@ -163,7 +248,6 @@ function scheduleCampfireCrackle() {
             src.start();
         }
 
-        // Schedule next crackle between 1.2 and 3.2 seconds
         const nextDelay = 1200 + Math.random() * 2000;
         campfireTimer = setTimeout(playRandomCrackle, nextDelay);
     };
@@ -172,47 +256,37 @@ function scheduleCampfireCrackle() {
 }
 
 /**
- * Starts continuous looping rain sound track
+ * Starts continuous native looping rain track (zero gaps, zero stopping)
  */
-function startRainLoop() {
-    if (!audioCtx || buffers.rain.length === 0) return;
+function startContinuousRainLoop() {
+    if (!audioCtx || !seamlessRainBuffer) return;
 
-    let currentIdx = 0;
-    const playNext = () => {
-        if (!audioCtx) return;
-        const buf = buffers.rain[currentIdx % buffers.rain.length];
-        currentIdx++;
+    if (rainSource) {
+        try { rainSource.stop(); } catch(e) {}
+    }
 
-        rainSource = audioCtx.createBufferSource();
-        rainSource.buffer = buf;
-        rainSource.connect(rainGain);
-        rainSource.onended = playNext;
-        rainSource.start();
-    };
-
-    playNext();
+    rainSource = audioCtx.createBufferSource();
+    rainSource.buffer = seamlessRainBuffer;
+    rainSource.loop = true; // Native hardware looping on audio thread!
+    rainSource.connect(rainGain);
+    rainSource.start(0);
 }
 
 /**
- * Starts continuous looping wind track
+ * Starts continuous native looping wind track
  */
-function startWindLoop() {
-    if (!audioCtx || buffers.wind.length === 0) return;
+function startContinuousWindLoop() {
+    if (!audioCtx || !seamlessWindBuffer) return;
 
-    let currentIdx = 0;
-    const playNext = () => {
-        if (!audioCtx) return;
-        const buf = buffers.wind[currentIdx % buffers.wind.length];
-        currentIdx++;
+    if (windSource) {
+        try { windSource.stop(); } catch(e) {}
+    }
 
-        windSource = audioCtx.createBufferSource();
-        windSource.buffer = buf;
-        windSource.connect(windGain);
-        windSource.onended = playNext;
-        windSource.start();
-    };
-
-    playNext();
+    windSource = audioCtx.createBufferSource();
+    windSource.buffer = seamlessWindBuffer;
+    windSource.loop = true; // Native hardware looping on audio thread!
+    windSource.connect(windGain);
+    windSource.start(0);
 }
 
 /**
@@ -221,7 +295,6 @@ function startWindLoop() {
 export function playThunder() {
     if (!audioCtx || isMuted || buffers.thunder.length === 0) return;
 
-    // 0.25s - 0.45s delay simulating the speed of sound through the mountain air
     setTimeout(() => {
         if (!audioCtx || isMuted) return;
 
@@ -230,7 +303,7 @@ export function playThunder() {
 
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = 0.88 + Math.random() * 0.18; // deep rumble pitch
+        src.playbackRate.value = 0.88 + Math.random() * 0.18;
 
         const thunderNode = audioCtx.createGain();
         thunderNode.gain.setValueAtTime(1.15, audioCtx.currentTime);
@@ -242,35 +315,31 @@ export function playThunder() {
 }
 
 /**
- * Updates weather soundscape volume levels according to precipitation intensities
- * @param {string} weather - 'clear' | 'clouds' | 'rain' | 'thunderstorm' | 'snow'
- * @param {number} rainIntensity - 0.0 to 1.0
- * @param {number} stormIntensity - 0.0 to 1.0
- * @param {number} snowIntensity - 0.0 to 1.0
- * @param {number} cloudsIntensity - 0.0 to 1.0
+ * Smooth real-time audio volume modulation (called in 60fps render loop)
+ * Uses setTargetAtTime for clickless, stutter-free exponential volume transitions
  */
 export function updateAudioWeather(weather, rainIntensity = 0.0, stormIntensity = 0.0, snowIntensity = 0.0, cloudsIntensity = 0.0) {
     if (!audioCtx) return;
 
     const now = audioCtx.currentTime;
-    const rampTime = 0.8;
+    const timeConstant = 0.25; // 250ms smooth exponential ease
 
     // Rain Volume: Scales with rain and heavy storm
-    const targetRainVol = Math.max(0.0, Math.min(1.0, rainIntensity * 0.75 + stormIntensity * 0.25));
+    const targetRainVol = Math.max(0.0, Math.min(1.0, rainIntensity * 0.80 + stormIntensity * 0.20));
     if (rainGain) {
-        rainGain.gain.linearRampToValueAtTime(targetRainVol, now + rampTime);
+        rainGain.gain.setTargetAtTime(targetRainVol, now, timeConstant);
     }
 
     // Wind Volume: Present during snow, overcast clouds, and storms
     const targetWindVol = Math.max(0.0, Math.min(0.85, snowIntensity * 0.65 + cloudsIntensity * 0.35 + stormIntensity * 0.5));
     if (windGain) {
-        windGain.gain.linearRampToValueAtTime(targetWindVol, now + rampTime);
+        windGain.gain.setTargetAtTime(targetWindVol, now, timeConstant);
     }
 
     // Campfire Volume: Sizzles subtly in rain
     if (campfireGain) {
         const campfireVol = rainIntensity > 0.1 ? 0.6 : 0.75;
-        campfireGain.gain.linearRampToValueAtTime(campfireVol, now + rampTime);
+        campfireGain.gain.setTargetAtTime(campfireVol, now, timeConstant);
     }
 }
 
@@ -295,7 +364,7 @@ export function setMuted(muted) {
 
     if (masterGain && audioCtx) {
         const target = isMuted ? 0.0 : 0.85;
-        masterGain.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 0.15);
+        masterGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.08);
     }
 
     notifyAudioStatus();
@@ -304,6 +373,89 @@ export function setMuted(muted) {
 
 export function getIsMuted() {
     return isMuted;
+}
+
+/**
+ * Audio Output Device Routing (Headphones vs Speakers)
+ */
+export async function getAudioOutputDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        return [];
+    }
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        return devices.filter(d => d.kind === 'audiooutput');
+    } catch(e) {
+        console.warn('Could not enumerate audio output devices:', e);
+        return [];
+    }
+}
+
+export async function setAudioOutputDevice(deviceId) {
+    if (!audioCtx || typeof audioCtx.setSinkId !== 'function') {
+        console.warn('setSinkId is not supported in this browser.');
+        return false;
+    }
+    try {
+        await audioCtx.setSinkId(deviceId);
+        preferredDeviceId = deviceId;
+        localStorage.setItem('mc_audio_device_id', deviceId);
+        console.log(`🎧 Audio output device set to: "${deviceId}"`);
+        notifyAudioStatus();
+        return true;
+    } catch (e) {
+        console.error('Failed to set audio output device:', e);
+        return false;
+    }
+}
+
+export function getCurrentAudioDeviceId() {
+    return preferredDeviceId;
+}
+
+/**
+ * Configures output device: restores preferred device or auto-selects headphones
+ */
+async function configureAudioOutputDevice() {
+    if (!audioCtx || typeof audioCtx.setSinkId !== 'function') return;
+
+    try {
+        const outputs = await getAudioOutputDevices();
+        if (outputs.length === 0) return;
+
+        // 1. If user previously chose a specific device, use that!
+        if (preferredDeviceId) {
+            const exists = outputs.some(d => d.deviceId === preferredDeviceId);
+            if (exists) {
+                await audioCtx.setSinkId(preferredDeviceId);
+                return;
+            }
+        }
+
+        // 2. Auto-detect headphones / headset / earphones
+        const headphone = outputs.find(d => {
+            const l = (d.label || '').toLowerCase();
+            return l.includes('headphone') || l.includes('headset') || l.includes('earphone') || l.includes('buds') || l.includes('airpods');
+        });
+
+        if (headphone && headphone.deviceId) {
+            await audioCtx.setSinkId(headphone.deviceId);
+            preferredDeviceId = headphone.deviceId;
+            localStorage.setItem('mc_audio_device_id', preferredDeviceId);
+            console.log(`🎧 Auto-routed audio to: ${headphone.label}`);
+        }
+    } catch (e) {
+        console.warn('Could not auto-configure audio output device:', e);
+    }
+}
+
+// Listen for audio output device changes (plugging in or unplugging headphones)
+if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
+    navigator.mediaDevices.addEventListener('devicechange', async () => {
+        console.log('🔄 Audio devices changed, re-evaluating output...');
+        await configureAudioOutputDevice();
+        notifyAudioStatus();
+    });
 }
 
 /**
@@ -319,6 +471,12 @@ export function unlockAudioOnInteraction() {
 
 function notifyAudioStatus() {
     if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('mc-audio-status', { detail: { isMuted } }));
+        window.dispatchEvent(new CustomEvent('mc-audio-status', { 
+            detail: { 
+                isMuted, 
+                deviceId: preferredDeviceId,
+                canSelectOutput: audioCtx ? typeof audioCtx.setSinkId === 'function' : false
+            } 
+        }));
     }
 }

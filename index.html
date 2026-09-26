@@ -32,7 +32,11 @@
       <button class="hud-btn weather-pill-btn" data-weather="snow" title="Minecraft Snowfall">❄️ Snow</button>
     </div>
     <button class="hud-btn" id="toggle-time-hud">⏱️ Time Speed</button>
-    <button class="hud-btn hud-audio-btn" id="toggle-audio-btn" title="Toggle Minecraft Ambience & Sounds">🔊 Sound</button>
+    <div class="audio-hud-group">
+      <button class="hud-btn hud-audio-btn" id="toggle-audio-btn" title="Toggle Minecraft Ambience & Sounds">🔊 Sound</button>
+      <button class="hud-btn hud-audio-dev-btn" id="audio-dev-btn" title="Select Audio Output Device (Headphones / Speakers)">🎧</button>
+      <select id="audio-device-select" class="audio-device-select" title="Output Device"></select>
+    </div>
     <button class="hud-weather-btn" id="toggle-weather-ui">📜 Weather</button>
   </div>
 

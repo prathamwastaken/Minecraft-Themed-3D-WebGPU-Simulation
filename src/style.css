@@ -310,6 +310,13 @@ h1 {
   border-color: #8ac4e8;
 }
 
+.audio-hud-group {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 2px;
+}
+
 .hud-audio-btn {
   background: rgba(30, 30, 38, 0.85);
   color: #fff;
@@ -322,6 +329,43 @@ h1 {
   color: #888;
   border-color: #444;
   background: #222228;
+}
+
+.hud-audio-dev-btn {
+  background: rgba(30, 30, 38, 0.85);
+  color: #fff;
+  border: 2px solid #555;
+  box-shadow: 2px 2px 0px #000;
+  border-radius: 4px;
+  padding: 6px 7px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.hud-audio-dev-btn:hover {
+  background: #4e4e5a;
+}
+
+.audio-device-select {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 6px;
+  background: #2c2c34;
+  color: #fff;
+  border: 2px solid #fff;
+  font-family: 'Minecraft', monospace;
+  font-size: 12px;
+  padding: 6px 8px;
+  box-shadow: 3px 3px 0px #000;
+  z-index: 1001;
+  max-width: 260px;
+}
+
+.audio-device-select.open {
+  display: block;
 }
 
 .hud-weather-btn {
