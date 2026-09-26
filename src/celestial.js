@@ -130,30 +130,40 @@ export function calculateCelestialAngle(hourFraction) {
     return ((normalizedHour - 12.0) / 24.0) * (Math.PI * 2);
 }
 
-export function setCelestialTargetAngle(hourFraction) {
-    const desiredAngle = calculateCelestialAngle(hourFraction);
-    
-    // Forward-only rotation diff so the celestial sphere always spins forward
-    const diff = (desiredAngle - (currentCelestialAngle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
-    // Add 1 extra full spin (2 * PI) during timelapse for dramatic celestial travel
-    targetCelestialAngle = currentCelestialAngle + diff + (Math.PI * 2);
+export function setCelestialTargetAngle(startHour, targetHour) {
+    let hourDiff;
+    if (typeof targetHour === 'number') {
+        hourDiff = targetHour - startHour;
+    } else {
+        const targetH = startHour;
+        const desiredAngle = calculateCelestialAngle(targetH);
+        const diff = (desiredAngle - (currentCelestialAngle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+        hourDiff = (diff / (Math.PI * 2)) * 24.0;
+    }
     startCelestialAngle = currentCelestialAngle;
+    const angleDiff = (hourDiff / 24.0) * (Math.PI * 2);
+    targetCelestialAngle = startCelestialAngle + angleDiff;
 }
 
 export function setCelestialAngleImmediate(hourFraction) {
     const angle = calculateCelestialAngle(hourFraction);
-    currentCelestialAngle = angle;
-    startCelestialAngle = angle;
-    targetCelestialAngle = angle;
+    // Align with current revolution to preserve smooth continuity
+    const diff = currentCelestialAngle - angle;
+    const revs = Math.round(diff / (Math.PI * 2));
+    const continuousAngle = angle + revs * (Math.PI * 2);
+
+    currentCelestialAngle = continuousAngle;
+    startCelestialAngle = continuousAngle;
+    targetCelestialAngle = continuousAngle;
     if (celestialGroup) {
-        celestialGroup.rotation.z = angle;
+        celestialGroup.rotation.z = continuousAngle;
     }
 }
 
 export function updateCelestialTransition(ease) {
     if (!celestialGroup) return;
     currentCelestialAngle = startCelestialAngle + (targetCelestialAngle - startCelestialAngle) * ease;
-    // Rotate around Z axis so it travels Front -> Top -> Back
+    // Rotate around Z axis so it travels Front -> Top -> Back with sine wave easing
     celestialGroup.rotation.z = currentCelestialAngle;
 }
 

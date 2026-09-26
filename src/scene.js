@@ -140,21 +140,6 @@ export function applyAtmosphereImmediate(hourFraction) {
     }
 }
 
-let startSkyColor = new THREE.Color(0x87ceeb);
-let targetSkyColor = new THREE.Color(0x87ceeb);
-
-let startSunColor = new THREE.Color(0xfff4e5);
-let targetSunColor = new THREE.Color(0xfff4e5);
-let startSunIntensity = 1.4;
-let targetSunIntensity = 1.4;
-
-let startAmbientColor = new THREE.Color(0xffffff);
-let targetAmbientColor = new THREE.Color(0xffffff);
-let startAmbientIntensity = 0.4;
-let targetAmbientIntensity = 0.4;
-
-let startCampfireIntensity = 1.2;
-let targetCampfireIntensity = 1.2;
 let baseCampfireIntensity = 1.2;
 
 
@@ -348,50 +333,47 @@ export async function initScene() {
             // 🌊 Smooth Sine Wave Easing (Ease In - Ease Out)
             const ease = (1 - Math.cos(transitionProgress * Math.PI)) / 2;
 
-            // Smoothly interpolate angles from start to target
+            // ⏰ Smooth continuous forward simulated hour during transition
+            const animHour = startHourFraction + (targetHourFraction - startHourFraction) * ease;
+            const hourOfDay = ((animHour % 24) + 24) % 24;
+            currentSimulatedHour = hourOfDay;
+
+            // Smoothly interpolate clock angles from start to target
             currentMinuteAngle = startMinuteAngle + (targetMinuteAngle - startMinuteAngle) * ease;
             currentHourAngle = startHourAngle + (targetHourAngle - startHourAngle) * ease;
 
             if (activeMinuteHand) activeMinuteHand.rotation.z = currentMinuteAngle;
             if (activeHourHand) activeHourHand.rotation.z = currentHourAngle;
 
-            // 🌅 Smoothly blend Sky & Horizon Fog
-            if (sceneRef) {
-                sceneRef.background.copy(startSkyColor).lerp(targetSkyColor, ease);
-                if (sceneRef.fog) sceneRef.fog.color.copy(sceneRef.background);
-                updateFogAtmosphere(sceneRef.background);
-            }
-
-            // ☀️ Smoothly blend Sun & Ambient Color & Intensity
-            if (sunLightRef) {
-                sunLightRef.color.copy(startSunColor).lerp(targetSunColor, ease);
-                sunLightRef.intensity = startSunIntensity + (targetSunIntensity - startSunIntensity) * ease;
-            }
-            if (ambientLightRef) {
-                ambientLightRef.color.copy(startAmbientColor).lerp(targetAmbientColor, ease);
-                ambientLightRef.intensity = startAmbientIntensity + (targetAmbientIntensity - startAmbientIntensity) * ease;
-            }
-
-            // 🔥 Smoothly blend Campfire Base Glow
-            baseCampfireIntensity = startCampfireIntensity + (targetCampfireIntensity - startCampfireIntensity) * ease;
-
-            // 🌸 Smoothly blend Sakura Petal tint with time of day
-            updatePetalLightingTransition(ease);
-
-            // ☀️ Orbit Celestial Sun and Moon through the sky
+            // ☀️ Orbit Celestial Sun and Moon with smooth sine wave easing!
             updateCelestialTransition(ease);
-            if (sunLightRef) {
-                getSunWorldPosition(sunLightRef.position);
-                updateCloudsAtmosphere(sunLightRef.position, {
-                    sunColor: sunLightRef.color,
-                    ambientColor: ambientLightRef.color,
-                    skyColor: sceneRef.background
-                });
+
+            // 🌅 Evaluate diurnal atmosphere at the exact eased hour for continuous lighting
+            const atmosphere = getAtmosphereState(hourOfDay);
+
+            if (sceneRef) {
+                sceneRef.background.copy(atmosphere.skyColor);
+                if (sceneRef.fog) sceneRef.fog.color.copy(atmosphere.skyColor);
+                updateFogAtmosphere(atmosphere.skyColor);
+                updateFogTimeOfDay(hourOfDay);
             }
 
-            const currentHourEstimate = (startHourFraction + (targetHourFraction - startHourFraction) * ease + 24) % 24;
-            updateFogTimeOfDay(currentHourEstimate);
-            notifyTimeListeners(currentHourEstimate, timeSpeedMultiplier, isTimePaused);
+            if (sunLightRef) {
+                sunLightRef.color.copy(atmosphere.sunColor);
+                sunLightRef.intensity = atmosphere.sunIntensity;
+                getSunWorldPosition(sunLightRef.position);
+                updateCloudsAtmosphere(sunLightRef.position, atmosphere);
+            }
+
+            if (ambientLightRef) {
+                ambientLightRef.color.copy(atmosphere.ambientColor);
+                ambientLightRef.intensity = atmosphere.ambientIntensity;
+            }
+
+            baseCampfireIntensity = atmosphere.campfireIntensity;
+            setPetalsTintImmediate(atmosphere.petalTint);
+
+            notifyTimeListeners(hourOfDay, timeSpeedMultiplier, isTimePaused);
         } else {
             // ⏰ Continuous simulated time progression!
             if (!isTimePaused) {
@@ -600,48 +582,22 @@ export function setClockTimeTo(hours, minutes) {
     // The hour hand spins along with the minutes
     targetHourAngle = currentHourAngle + hourDiff + (Math.PI * 2);
 
-    // 3. Save starting points and start the transition!
+    // 3. Save starting points and calculate forward-only target hour for seamless sinewave transition
     startMinuteAngle = currentMinuteAngle;
     startHourAngle = currentHourAngle;
     startHourFraction = currentSimulatedHour;
-    targetHourFraction = hours + (minutes / 60);
+
+    const targetHourOfDay = ((hours + (minutes / 60)) % 24 + 24) % 24;
+    const currentHourOfDay = ((currentSimulatedHour % 24) + 24) % 24;
+    let hourForwardDiff = (targetHourOfDay - currentHourOfDay + 24) % 24;
+    if (hourForwardDiff < 0.001) hourForwardDiff = 0.0;
+
+    targetHourFraction = startHourFraction + hourForwardDiff;
     transitionProgress = 0.0; // Reset progress to 0%
     isTransitioning = true;
 
-    // ☀️ Detect if the destination city is in Day or Night (6 AM to 6 PM = Day)
-    const isNight = hours < 6 || hours >= 18;
-
-    // ☀️ Compute exact 24-hour diurnal atmospheric state
-    const hourFraction = hours + (minutes / 60);
-    const atmosphere = getAtmosphereState(hourFraction);
-
-    // Set target colors & intensities for smooth transition
-    targetSkyColor.copy(atmosphere.skyColor);
-    targetCampfireIntensity = atmosphere.campfireIntensity;
-    targetSunColor.copy(atmosphere.sunColor);
-    targetSunIntensity = atmosphere.sunIntensity;
-    targetAmbientColor.copy(atmosphere.ambientColor);
-    targetAmbientIntensity = atmosphere.ambientIntensity;
-    targetCampfireIntensity = atmosphere.campfireIntensity;
-
-    // 🌸 Notify petal system of target tint
-    setPetalsTargetTint(atmosphere.petalTint);
-
-    // ☀️ Update Celestial Sun & Moon Target Orbit Angle
-    setCelestialTargetAngle(hourFraction);
-
-    // Remember where we started from
-    if (sceneRef) startSkyColor.copy(sceneRef.background);
-    if (sunLightRef) {
-        startSunColor.copy(sunLightRef.color);
-        startSunIntensity = sunLightRef.intensity;
-    }
-    if (ambientLightRef) {
-        startAmbientColor.copy(ambientLightRef.color);
-        startAmbientIntensity = ambientLightRef.intensity;
-    }
-    startCampfireIntensity = baseCampfireIntensity;
-
+    // ☀️ Update Celestial Sun & Moon Target Orbit Angle using forward-only difference
+    setCelestialTargetAngle(startHourFraction, targetHourFraction);
 }
 
 // 🎨 Configure crisp Minecraft materials & alpha cutout
