@@ -8,7 +8,7 @@ import Stats from 'three/addons/libs/stats.module.js';
 import { initSakuraPetals, updateSakuraPetals, setPetalsTargetTint, setPetalsTintImmediate, updatePetalLightingTransition } from './petals.js';
 import { initCelestial, setCelestialTargetAngle, setCelestialAngleImmediate, updateCelestialTransition, updateCelestialIdle, getSunWorldPosition } from './celestial.js';
 import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
-import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters } from './fog.js';
+import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setFogTier } from './fog.js';
 import { initCampfire, updateCampfire } from './campfire.js';
 
 
@@ -697,6 +697,7 @@ let ModelLoaderRef = null;
 export async function switchLandscapeTier(tier) {
     if (!sceneRef || !ModelLoaderRef) return;
     localStorage.setItem('mc_render_tier', tier);
+    setFogTier(tier);
 
     let modelPath = '/3D models/mountain_landscape_low.glb';
     let pixelRatio = 1.0;
