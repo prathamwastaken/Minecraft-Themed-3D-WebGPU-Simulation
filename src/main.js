@@ -22,9 +22,7 @@ import {
     toggleMute, 
     getIsMuted, 
     unlockAudioOnInteraction,
-    getAudioOutputDevices,
-    setAudioOutputDevice,
-    getCurrentAudioDeviceId
+    chooseAudioOutputDevice
 } from './audio.js';
 
 // 1. Initialize 2D Weather UI
@@ -115,81 +113,17 @@ if (audioToggleBtn) {
     });
 }
 
-window.addEventListener('mc-audio-status', (e) => {
-    if (e.detail) {
-        updateAudioUI(e.detail.isMuted);
-    }
-});
-
-// Setup Audio Output Device Selector (Headphones vs Speakers)
 const audioDevBtn = document.getElementById('audio-dev-btn');
-const audioDevSelect = document.getElementById('audio-device-select');
-
-async function populateAudioDevices() {
-    if (!audioDevSelect) return;
-    const devices = await getAudioOutputDevices();
-    audioDevSelect.innerHTML = '';
-
-    const currentId = getCurrentAudioDeviceId();
-
-    const defOpt = document.createElement('option');
-    defOpt.value = '';
-    defOpt.textContent = '⚙️ Default Output';
-    audioDevSelect.appendChild(defOpt);
-
-    devices.forEach((d, idx) => {
-        const opt = document.createElement('option');
-        opt.value = d.deviceId;
-        let label = d.label || `Output Device ${idx + 1}`;
-        const lower = label.toLowerCase();
-        if (lower.includes('headphone') || lower.includes('headset') || lower.includes('earphone') || lower.includes('buds')) {
-            label = '🎧 ' + label;
-        } else if (lower.includes('speaker')) {
-            label = '🔈 ' + label;
-        }
-        opt.textContent = label;
-        if (d.deviceId === currentId) {
-            opt.selected = true;
-        }
-        audioDevSelect.appendChild(opt);
-    });
-}
-
-if (audioDevBtn && audioDevSelect) {
-    audioDevBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        unlockAudioOnInteraction();
-
-        // 1. Try native browser output device picker if available
-        if (navigator.mediaDevices && typeof navigator.mediaDevices.selectAudioOutput === 'function') {
-            try {
-                const device = await navigator.mediaDevices.selectAudioOutput();
-                if (device && device.deviceId) {
-                    await setAudioOutputDevice(device.deviceId);
-                    return;
-                }
-            } catch (err) {
-                // User dismissed or fallback
-            }
-        }
-
-        // 2. Open dropdown list of detected devices
-        await populateAudioDevices();
-        audioDevSelect.classList.toggle('open');
-    });
-
-    audioDevSelect.addEventListener('change', async () => {
-        const deviceId = audioDevSelect.value;
-        await setAudioOutputDevice(deviceId);
-        audioDevSelect.classList.remove('open');
-    });
-
-    window.addEventListener('click', (e) => {
-        if (!e.target.closest('.audio-hud-group')) {
-            audioDevSelect.classList.remove('open');
+if (audioDevBtn) {
+    audioDevBtn.addEventListener('click', async () => {
+        const deviceName = await chooseAudioOutputDevice();
+        if (deviceName) {
+            audioDevBtn.title = `Output: ${deviceName}`;
+            audioDevBtn.textContent = '🎧✓';
         }
     });
 }
+
 
 // Auto-unlock audio context on user interaction (browser policy)
 const handleFirstInteraction = () => {
