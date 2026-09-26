@@ -177,7 +177,7 @@ export async function initScene() {
         antialias: true
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     await renderer.init();
 
     // ⏱️ Temporary Top-Right FPS Meter
@@ -612,6 +612,9 @@ function applyMinecraftMaterials(landscapeModel) {
 
         if (child.isMesh) {
             child.frustumCulled = true;
+            child.matrixAutoUpdate = false;
+            child.updateMatrix();
+
             if (child.geometry) {
                 if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
                 if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
@@ -630,8 +633,11 @@ function applyMinecraftMaterials(landscapeModel) {
                         mat.map.needsUpdate = true;
                     }
 
-                    const isCherryLeaves = (combined.includes('cherry_leaves') || combined.includes('leaves') || combined.includes('pink_petals'))
+                    const isCherryLeaves = (combined.includes('cherry_leaves') || combined.includes('pink_petals'))
                         && !combined.includes('log') && !combined.includes('wood') && !combined.includes('plank') && !combined.includes('stem');
+
+                    const isOtherLeaves = !isCherryLeaves && combined.includes('leaves')
+                        && !combined.includes('log') && !combined.includes('wood') && !combined.includes('plank');
 
                     const isCutoutPlant = (
                         combined.includes('short_grass') ||
@@ -654,23 +660,34 @@ function applyMinecraftMaterials(landscapeModel) {
                         mat.metalness = 0.1;
                         mat.needsUpdate = true;
                     } else if (isCherryLeaves) {
-                        mat.transparent = true;
+                        // 🍃 Campsite Cherry Blossom Leaves wave in the wind
+                        mat.transparent = false;
                         mat.alphaTest = 0.5;
                         mat.depthWrite = true;
+                        mat.depthTest = true;
                         mat.side = THREE.DoubleSide;
-                        // 🍃 Only Cherry Blossom Leaves wave in the wind!
                         mat.positionNode = positionLocal.add(bslWavyFoliage(positionWorld, float(1.0)));
                         mat.needsUpdate = true;
-                    } else if (isCutoutPlant) {
-                        // Static cutout foliage (flowers, ferns, shrubs)
-                        mat.transparent = true;
+                    } else if (isOtherLeaves) {
+                        // 🌲 Distant landscape tree leaves (static alpha-tested cutout, 0 CPU sort overhead)
+                        mat.transparent = false;
                         mat.alphaTest = 0.5;
                         mat.depthWrite = true;
+                        mat.depthTest = true;
+                        mat.side = THREE.FrontSide;
+                        mat.positionNode = null;
+                        mat.needsUpdate = true;
+                    } else if (isCutoutPlant) {
+                        // 🌾 Static cutout foliage (cross-quad flowers, ferns, shrubs)
+                        mat.transparent = false;
+                        mat.alphaTest = 0.5;
+                        mat.depthWrite = true;
+                        mat.depthTest = true;
                         mat.side = THREE.DoubleSide;
                         mat.positionNode = null;
                         mat.needsUpdate = true;
                     } else {
-                        // Solid blocks (Grass Blocks, Cherry Logs, Stone, Wood, Dirt)
+                        // 🧱 Solid blocks (Grass Blocks, Logs, Stone, Wood, Dirt)
                         mat.transparent = false;
                         mat.depthWrite = true;
                         mat.depthTest = true;
@@ -697,21 +714,16 @@ let ModelLoaderRef = null;
 export async function switchLandscapeTier(tier) {
     if (!sceneRef || !ModelLoaderRef) return;
     localStorage.setItem('mc_render_tier', tier);
-    setFogTier(tier);
 
     let modelPath = '/3D models/mountain_landscape_low.glb';
-    let pixelRatio = 1.0;
-
     if (tier === 'medium') {
         modelPath = '/3D models/mountain_landscape.glb';
-        pixelRatio = 1.15;
     } else if (tier === 'ultra') {
         modelPath = '/3D models/mountain_landscape_ultra.glb';
-        pixelRatio = 1.25;
     }
 
     if (rendererRef) {
-        rendererRef.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
+        rendererRef.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     }
 
     console.log(`Loading graphics tier "${tier}" from ${modelPath}...`);
@@ -727,11 +739,21 @@ export async function switchLandscapeTier(tier) {
             sceneRef.remove(currentLandscapeModel);
             currentLandscapeModel.traverse((c) => {
                 if (c.geometry) c.geometry.dispose();
+                if (c.material) {
+                    const mats = Array.isArray(c.material) ? c.material : [c.material];
+                    mats.forEach((m) => {
+                        if (m.map) m.map.dispose();
+                        m.dispose();
+                    });
+                }
             });
         }
 
         currentLandscapeModel = newModel;
         sceneRef.add(newModel);
+
+        // Update fog tier ONLY after the new model is loaded and visible!
+        setFogTier(tier);
 
         // Spawn our custom dynamic campfire
         const cfCenter = new THREE.Vector3(2.0, 0.05, 0.43);

@@ -16,11 +16,8 @@ import {
 
 // =========================================================================
 // 🌫️ Wide Acute Anisotropic Horizon Fog with Tier-Aware Edge Dissolve
-// - Forward View: Wide panoramic corridor (~46.4° to 61.6°) with low valley fog
-// - Height Attenuation: Fog rests low in the valleys (Y <= -10); higher ridges
-//   and mountain peaks (Y >= 14) rise clearly above the fog.
-// - Golden Sunrise & Midday Clarity: Forward valley fog density is subtle (0.19 - 0.42)
-//   so the sunlit valley and hills are crisp, clear, and visible.
+// - Valley Clarity: Low valley mist density is subtle (0.19 midday), keeping
+//   rivers, trees, campsite, and mountains crisp and visible across the vista.
 // - Horizon Edge Dissolve into Infinity: As terrain approaches the physical chunk
 //   boundaries of the active render tier, it smoothly dissolves 100% into the sky
 //   color, eliminating hard edge cuts for Low, Medium, and Ultra tiers!
@@ -32,46 +29,34 @@ export const TIER_FOG_CONFIGS = {
     low: {
         near: 14.0,
         day: {
-            farFront: 135.0,
-            mapEndFront: 210.0,
-            farSide: 95.0,
-            mapEndSide: 175.0
+            farFront: 185.0,
+            mapEndFront: 220.0
         },
         night: {
-            farFront: 95.0,
-            mapEndFront: 175.0,
-            farSide: 70.0,
-            mapEndSide: 145.0
+            farFront: 140.0,
+            mapEndFront: 185.0
         }
     },
     medium: {
         near: 16.0,
         day: {
-            farFront: 330.0,
-            mapEndFront: 500.0,
-            farSide: 220.0,
-            mapEndSide: 380.0
+            farFront: 420.0,
+            mapEndFront: 510.0
         },
         night: {
-            farFront: 230.0,
-            mapEndFront: 410.0,
-            farSide: 150.0,
-            mapEndSide: 310.0
+            farFront: 300.0,
+            mapEndFront: 420.0
         }
     },
     ultra: {
         near: 18.0,
         day: {
-            farFront: 560.0,
-            mapEndFront: 870.0,
-            farSide: 330.0,
-            mapEndSide: 520.0
+            farFront: 750.0,
+            mapEndFront: 900.0
         },
         night: {
-            farFront: 380.0,
-            mapEndFront: 700.0,
-            farSide: 230.0,
-            mapEndSide: 430.0
+            farFront: 500.0,
+            mapEndFront: 720.0
         }
     }
 };
@@ -79,12 +64,12 @@ export const TIER_FOG_CONFIGS = {
 // Tunable Fog Parameters (Referenced directly by the GPU shader pipeline)
 export const fogParams = {
     near: 14.0,            // Full clarity around campsite, campfire & cherry tree
-    farFront: 135.0,       // Dynamic forward reach: transition start (valley vista clarity)
-    mapEndFront: 210.0,    // Dynamic forward reach: 100% sky color dissolve (chunk perimeter infinity)
-    farSide: 95.0,         // Dynamic side reach: transition start
-    mapEndSide: 175.0,     // Dynamic side reach: 100% sky color dissolve
-    angleStart: 1.05,      // Wide forward view corridor: ~46.4° half-angle (covers full widescreen!)
-    angleEnd: 1.85,        // Outer transition boundary: ~61.6° (pushes side fog to peripheral edges)
+    farFront: 185.0,       // Dynamic forward reach: transition start (valley vista clarity)
+    mapEndFront: 220.0,    // Dynamic forward reach: 100% sky color dissolve (chunk perimeter infinity)
+    farSide: 185.0,        // Dynamic side reach
+    mapEndSide: 220.0,     // Dynamic side reach
+    angleStart: 1.05,      // Maintained for backward compatibility
+    angleEnd: 1.85,
     maxDensityFront: 0.19  // Dynamic forward density cap: 0.19 (midday) -> 0.58 (night)
 };
 
@@ -99,55 +84,32 @@ export const createAcuteFogNode = (scene) => {
     // 🎨 Link fog color directly to scene.background in renderGroup!
     const fogColor = reference('background', 'color', scene).setGroup(renderGroup);
 
-    // Dynamic distance, angle & density references in renderGroup
+    // Dynamic distance & density references in renderGroup
     const uNear = reference('near', 'float', fogParams).setGroup(renderGroup);
     const uFarFront = reference('farFront', 'float', fogParams).setGroup(renderGroup);
     const uMapEndFront = reference('mapEndFront', 'float', fogParams).setGroup(renderGroup);
-    const uFarSide = reference('farSide', 'float', fogParams).setGroup(renderGroup);
-    const uMapEndSide = reference('mapEndSide', 'float', fogParams).setGroup(renderGroup);
-    const uAngleStart = reference('angleStart', 'float', fogParams).setGroup(renderGroup);
-    const uAngleEnd = reference('angleEnd', 'float', fogParams).setGroup(renderGroup);
     const uMaxDensityFront = reference('maxDensityFront', 'float', fogParams).setGroup(renderGroup);
 
     const acuteFogFactor = Fn(() => {
-        // 1. Fragment position in camera view space & world space
+        // 1. Radial distance from camera in view space
         const viewPos = positionView;
-        const zForward = viewPos.z.negate();
-        const xSide = abs(viewPos.x);
         const dist = length(viewPos);
 
-        // 2. Lateral angle ratio: tan(theta) = lateral distance / forward depth
-        const safeZ = max(zForward, float(0.1));
-        const lateralRatio = xSide.div(safeZ);
-
-        // 3. Wide forward corridor weighting: 0.0 inside wide view, 1.0 at outer flanks
-        const forwardCorridor = smoothstep(uAngleStart, uAngleEnd, lateralRatio);
-
-        // Points behind the camera plane
-        const behindCamera = smoothstep(float(0.5), float(0.0), zForward);
-        const finalSideWeight = max(forwardCorridor, behindCamera);
-
-        // 4. Height-aware vertical fog attenuation:
+        // 2. Height-aware vertical fog attenuation:
         // Fog rests down in the lower valleys (Y <= -10); higher ridges & cliff tops (Y >= 14)
         // rise proudly above the fog layer, keeping the mountain peaks clear!
         const heightFactor = smoothstep(float(14.0), float(-10.0), positionWorld.y);
         const verticalScale = mix(float(0.40), float(1.0), heightFactor);
 
-        // 5. Effective Transition Distances:
-        // effectiveMid: where valley clarity ends and horizon dissolve starts
-        // effectiveEnd: where terrain is 100% dissolved into sky color (infinity)
-        const effectiveMid = mix(uFarFront, uFarSide, finalSideWeight);
-        const effectiveEnd = mix(uMapEndFront, uMapEndSide, finalSideWeight);
-
-        // 6. Valley mist: gently rises from uNear to effectiveMid
-        const valleyRaw = smoothstep(uNear, effectiveMid, dist);
+        // 3. Valley mist: gently rises from uNear to uFarFront
+        // Capped by uMaxDensityFront so the valley never gets blanketed/disappears!
+        const valleyRaw = smoothstep(uNear, uFarFront, dist);
         const forwardDensity = uMaxDensityFront.mul(verticalScale);
-        const maxValleyDensity = mix(forwardDensity, float(1.0), finalSideWeight);
-        const valleyFog = valleyRaw.mul(maxValleyDensity);
+        const valleyFog = valleyRaw.mul(forwardDensity);
 
-        // 7. Horizon edge dissolve: smoothly gradients into 100% sky color at effectiveEnd
+        // 4. Horizon edge dissolve: smoothly gradients into 100% sky color at uMapEndFront
         // This ensures the chunk model edges melt into infinity without sharp geometric boundaries!
-        const edgeDissolve = smoothstep(effectiveMid, effectiveEnd, dist);
+        const edgeDissolve = smoothstep(uFarFront, uMapEndFront, dist);
         const finalFactor = mix(valleyFog, float(1.0), edgeDissolve);
 
         return finalFactor;
@@ -271,8 +233,8 @@ function updateFogForCurrentState() {
     fogParams.near = config.near;
     fogParams.farFront = config.night.farFront + (config.day.farFront - config.night.farFront) * dayWeight;
     fogParams.mapEndFront = config.night.mapEndFront + (config.day.mapEndFront - config.night.mapEndFront) * dayWeight;
-    fogParams.farSide = config.night.farSide + (config.day.farSide - config.night.farSide) * dayWeight;
-    fogParams.mapEndSide = config.night.mapEndSide + (config.day.mapEndSide - config.night.mapEndSide) * dayWeight;
+    fogParams.farSide = fogParams.farFront;
+    fogParams.mapEndSide = fogParams.mapEndFront;
 
     // Dynamic forward density cap:
     if (manualFogDensityOverride !== null) {
