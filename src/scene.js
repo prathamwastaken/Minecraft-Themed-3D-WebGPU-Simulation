@@ -81,8 +81,10 @@ const ATMOSPHERE_TIMELINE = [
     { hour: 9.0, sky: 0x90caf9, sunColor: 0xfff4e8, sunInt: 1.48, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.8, petalTint: 0xffffff }, // Bright Morning Blue
     { hour: 12.0, sky: 0x87ceeb, sunColor: 0xfff4e5, sunInt: 1.45, ambColor: 0xffffff, ambInt: 0.45, fireInt: 1.5, petalTint: 0xffffff }, // Bright Midday
     { hour: 16.5, sky: 0x87ceeb, sunColor: 0xffeedd, sunInt: 1.40, ambColor: 0xffffff, ambInt: 0.42, fireInt: 2.0, petalTint: 0xffffff }, // Late Afternoon
-    { hour: 17.5, sky: 0xff6b35, sunColor: 0xff4500, sunInt: 1.25, ambColor: 0xff7b54, ambInt: 0.35, fireInt: 4.2, petalTint: 0xfca3b7 }, // Vibrant Fiery Sunset
-    { hour: 19.0, sky: 0x3a1c52, sunColor: 0x9d4edd, sunInt: 0.40, ambColor: 0x241442, ambInt: 0.20, fireInt: 5.8, petalTint: 0x6b425b }, // Twilight / Dusk
+    { hour: 17.2, sky: 0xf5cf8a, sunColor: 0xfff0cc, sunInt: 1.55, ambColor: 0xffe6be, ambInt: 0.50, fireInt: 2.6, petalTint: 0xffffff }, // Golden Hour Start
+    { hour: 17.7, sky: 0xf0a04b, sunColor: 0xffd17a, sunInt: 1.50, ambColor: 0xf0b875, ambInt: 0.48, fireInt: 4.0, petalTint: 0xffeed6 }, // Golden Horizon Sunset (matches sunrise)
+    { hour: 18.2, sky: 0x8a6258, sunColor: 0xd4a07a, sunInt: 0.85, ambColor: 0x6e5250, ambInt: 0.32, fireInt: 5.0, petalTint: 0xd0b4ba }, // Dusky Slate Sunset Afterglow (no neon pink!)
+    { hour: 19.0, sky: 0x252438, sunColor: 0x8892b0, sunInt: 0.35, ambColor: 0x1c1e2e, ambInt: 0.18, fireInt: 6.0, petalTint: 0x584458 }, // Deep Dusk Slate (no electric purple!)
     { hour: 20.5, sky: 0x0e1424, sunColor: 0x90b4ce, sunInt: 0.20, ambColor: 0x141d30, ambInt: 0.12, fireInt: 6.6, petalTint: 0x402534 }, // Nightfall
     { hour: 24.0, sky: 0x060913, sunColor: 0x90b4ce, sunInt: 0.18, ambColor: 0x0f182b, ambInt: 0.10, fireInt: 7.0, petalTint: 0x382230 }  // Midnight Wrap
 ];

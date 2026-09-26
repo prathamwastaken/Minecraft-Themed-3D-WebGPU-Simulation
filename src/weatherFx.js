@@ -531,23 +531,28 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
 
     // 6. 🌅 ATMOSPHERE & SKY LIGHTING MODULATION
     if (baseSkyColor) {
-        // Blend sky color towards moody weather tint
+        // Calculate day/night brightness factor from the base sky (0.0 at midnight, 1.0 at midday)
+        // Prevents cloudy/rainy weather from turning the dark midnight sky into bright daytime grey!
+        const clearLuma = baseSkyColor.r * 0.299 + baseSkyColor.g * 0.587 + baseSkyColor.b * 0.114;
+        const dayFactor = Math.max(0.0, Math.min(1.0, (clearLuma - 0.04) / 0.50));
+
+        // Blend sky color towards moody weather tint, appropriately scaled by time of day
         if (stormIntensity > 0.01) {
-            // Dark stormy charcoal-navy
-            const stormSky = new THREE.Color(0x1a202c);
-            baseSkyColor.lerp(stormSky, stormIntensity * 0.85);
+            // Dark stormy charcoal (day: #1a202c, night: #04060a)
+            const stormSky = new THREE.Color(0x04060a).lerp(new THREE.Color(0x1a202c), dayFactor);
+            baseSkyColor.lerp(stormSky, stormIntensity * 0.88);
         } else if (rainIntensity > 0.01) {
-            // Moody rainy slate-blue
-            const rainSky = new THREE.Color(0x404e60);
-            baseSkyColor.lerp(rainSky, rainIntensity * 0.65);
+            // Moody rainy slate (day: #485260, night: #060910)
+            const rainSky = new THREE.Color(0x060910).lerp(new THREE.Color(0x485260), dayFactor);
+            baseSkyColor.lerp(rainSky, rainIntensity * 0.78);
         } else if (snowIntensity > 0.01) {
-            // Frosty cold gray-blue
-            const snowSky = new THREE.Color(0x728292);
-            baseSkyColor.lerp(snowSky, snowIntensity * 0.50);
+            // Frosty winter overcast (day: #768294, night: #090d16)
+            const snowSky = new THREE.Color(0x090d16).lerp(new THREE.Color(0x768294), dayFactor);
+            baseSkyColor.lerp(snowSky, snowIntensity * 0.65);
         } else if (cloudsIntensity > 0.01) {
-            // Soft overcast haze
-            const cloudsSky = new THREE.Color(0x5c6c7c);
-            baseSkyColor.lerp(cloudsSky, cloudsIntensity * 0.35);
+            // Soft overcast haze (day: #687484, night: #06080e)
+            const cloudsSky = new THREE.Color(0x06080e).lerp(new THREE.Color(0x687484), dayFactor);
+            baseSkyColor.lerp(cloudsSky, cloudsIntensity * 0.58);
         }
 
         // Apply lightning flash to sky background
@@ -560,11 +565,11 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
 
     // Dim sunlight and ambient light during heavy storms & rain
     if (sunLight) {
-        const dimFactor = 1.0 - (stormIntensity * 0.85 + rainIntensity * 0.55 + snowIntensity * 0.35 + cloudsIntensity * 0.25);
-        sunLight.intensity *= Math.max(0.08, dimFactor);
+        const dimFactor = 1.0 - (stormIntensity * 0.85 + rainIntensity * 0.60 + snowIntensity * 0.40 + cloudsIntensity * 0.35);
+        sunLight.intensity *= Math.max(0.10, dimFactor);
     }
     if (ambientLight) {
-        const dimFactor = 1.0 - (stormIntensity * 0.65 + rainIntensity * 0.40 + snowIntensity * 0.20 + cloudsIntensity * 0.15);
+        const dimFactor = 1.0 - (stormIntensity * 0.65 + rainIntensity * 0.40 + snowIntensity * 0.20 + cloudsIntensity * 0.18);
         ambientLight.intensity *= Math.max(0.18, dimFactor);
     }
 

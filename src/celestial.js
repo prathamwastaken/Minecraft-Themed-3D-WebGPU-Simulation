@@ -8,14 +8,15 @@ let moonMesh = null;
 // Orbital parameters
 // Pushed to 1800.0 so the celestial bodies orbit safely beyond the furthest mountains in Ultra tier (which reach ~910 units)
 const CELESTIAL_DISTANCE = 1800.0;
-// Scaled proportionally (ratio 1800 / 590 = 3.05085) so angular size on screen remains visually identical
-const SUN_SIZE = 228.8;
-const MOON_SIZE = 177.0;
+// Proportioned so celestial faces are crisp, prominent, and authentic to Minecraft in the sky
+const SUN_SIZE = 360.0;
+const MOON_SIZE = 320.0;
 
 // Current & target orbital rotation angles
 let currentCelestialAngle = 0;
 let startCelestialAngle = 0;
 let targetCelestialAngle = 0;
+let moonTextureRef = null;
 
 function createSunGlowTexture() {
     const canvas = document.createElement('canvas');
@@ -27,6 +28,21 @@ function createSunGlowTexture() {
     grad.addColorStop(0.20, 'rgba(255, 235, 175, 0.65)');
     grad.addColorStop(0.50, 'rgba(255, 195, 120, 0.25)');
     grad.addColorStop(1.0, 'rgba(255, 170, 90, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
+}
+
+function createMoonGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0.0, 'rgba(195, 225, 255, 0.40)');
+    grad.addColorStop(0.30, 'rgba(140, 185, 250, 0.18)');
+    grad.addColorStop(0.65, 'rgba(75, 120, 210, 0.05)');
+    grad.addColorStop(1.0, 'rgba(25, 55, 130, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(canvas);
@@ -63,6 +79,7 @@ export function initCelestial(scene) {
         map: sunTexture,
         color: 0xffffff,
         transparent: true,
+        blending: THREE.AdditiveBlending, // Authentic Minecraft celestial additive rendering (no black bounding boxes)
         side: THREE.DoubleSide,
         depthWrite: false,
         fog: false // Unaffected by distance fog so it stays sharp in the sky
@@ -72,12 +89,12 @@ export function initCelestial(scene) {
     // Position Sun at the top (+Y) at 12:00 PM Noon
     sunMesh.position.set(0, CELESTIAL_DISTANCE, 0);
     sunMesh.rotation.x = Math.PI / 2; // Face inward toward Steve
-    sunMesh.rotation.z = Math.PI / 4; // 45-degree diamond rotation like in BSL screenshot
+    sunMesh.rotation.z = 0.0; // Upright Minecraft square sun (aligned with cardinal axes)
     celestialGroup.add(sunMesh);
 
     // Radiant Sun Halo / Bloom Flare
     const glowTexture = createSunGlowTexture();
-    const glowGeometry = new THREE.PlaneGeometry(SUN_SIZE * 4.6, SUN_SIZE * 4.6);
+    const glowGeometry = new THREE.PlaneGeometry(SUN_SIZE * 3.5, SUN_SIZE * 3.5);
     const glowMaterial = new THREE.MeshBasicMaterial({
         map: glowTexture,
         transparent: true,
@@ -87,7 +104,8 @@ export function initCelestial(scene) {
         fog: false
     });
     const sunGlow = new THREE.Mesh(glowGeometry, glowMaterial);
-    sunGlow.position.set(0, CELESTIAL_DISTANCE - 2.0, 0);
+    // Placed slightly behind sun along outward radial vector (+Y)
+    sunGlow.position.set(0, CELESTIAL_DISTANCE + 5.0, 0);
     sunGlow.rotation.x = Math.PI / 2;
     celestialGroup.add(sunGlow);
 
@@ -98,12 +116,14 @@ export function initCelestial(scene) {
     moonTexture.generateMipmaps = false;
     moonTexture.repeat.set(0.25, 0.5); // 4x2 moon phases atlas (Phase 0: Full Moon)
     moonTexture.offset.set(0.0, 0.5);
+    moonTextureRef = moonTexture;
 
     const moonGeometry = new THREE.PlaneGeometry(MOON_SIZE, MOON_SIZE);
     const moonMaterial = new THREE.MeshBasicMaterial({
         map: moonTexture,
         color: 0xffffff,
         transparent: true,
+        blending: THREE.AdditiveBlending, // Transparent lunar face with zero black border
         side: THREE.DoubleSide,
         depthWrite: false,
         fog: false
@@ -113,11 +133,38 @@ export function initCelestial(scene) {
     // Position Moon directly opposite the Sun (-Y)
     moonMesh.position.set(0, -CELESTIAL_DISTANCE, 0);
     moonMesh.rotation.x = -Math.PI / 2; // Face inward toward Steve
+    moonMesh.rotation.z = 0.0;
     celestialGroup.add(moonMesh);
+
+    // Soft Lunar Glow Halo
+    const moonGlowTexture = createMoonGlowTexture();
+    const moonGlowGeometry = new THREE.PlaneGeometry(MOON_SIZE * 2.8, MOON_SIZE * 2.8);
+    const moonGlowMaterial = new THREE.MeshBasicMaterial({
+        map: moonGlowTexture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false
+    });
+    const moonGlow = new THREE.Mesh(moonGlowGeometry, moonGlowMaterial);
+    // Placed slightly behind moon along outward radial vector (-Y)
+    moonGlow.position.set(0, -CELESTIAL_DISTANCE - 5.0, 0);
+    moonGlow.rotation.x = -Math.PI / 2;
+    celestialGroup.add(moonGlow);
 
     scene.add(celestialGroup);
     console.log('☀️ Celestial System (Sun & Moon) initialized: Rises in Front (+X), leans Right (+Z).');
     return celestialGroup;
+}
+
+export function setMoonPhase(phaseIndex = 0) {
+    const p = Math.max(0, Math.min(7, Math.floor(phaseIndex)));
+    const col = p % 4;
+    const row = Math.floor(p / 4); // 0 = top row (0..3), 1 = bottom row (4..7)
+    if (moonTextureRef) {
+        moonTextureRef.offset.set(col * 0.25, row === 0 ? 0.5 : 0.0);
+    }
 }
 
 // 📐 Convert 24-hour time to celestial rotation angle (in radians)

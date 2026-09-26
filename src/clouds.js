@@ -272,19 +272,21 @@ function createBSLCloudMaterial() {
         const scattering = pow(halfVoL, float(6.0));
 
         // ─── 5. BSL Cloud Color Mixing ───
-        const cloudAmbientCol = uAmbientColor.mul(
+        // Base cloud albedo keeps the cloud volume body natural and diffuse
+        const cloudAlbedo = vec3(0.88, 0.89, 0.92);
+        const cloudAmbientCol = cloudAlbedo.mul(uAmbientColor).mul(
             uSunVisibility.mul(0.3).add(0.5)
         );
-        const cloudLightCol = uSunColor.mul(
-            scattering.mul(1.15).add(0.85)
+        const cloudLightCol = cloudAlbedo.mul(uSunColor).mul(
+            scattering.mul(0.85).add(0.85)
         );
         const cloudColor = mix(cloudAmbientCol, cloudLightCol, sampleLighting);
 
         // ─── 6. Mie rim highlight on edges ───
         const nDotV = abs(dot(normal, toCamera));
         const edgeFactor = float(1.0).sub(nDotV);
-        const mieRim = edgeFactor.mul(scattering).mul(float(0.4));
-        const finalColor = mix(cloudColor, uSunColor.mul(float(1.5)), mieRim);
+        const mieRim = edgeFactor.mul(scattering).mul(float(0.35));
+        const finalColor = mix(cloudColor, uSunColor, mieRim);
 
         // ─── 7. BSL CLOUD_REVEAL — Sun & Moon Parting ───
         // Fix: Use whichever celestial body is currently above the horizon (sun or moon)
