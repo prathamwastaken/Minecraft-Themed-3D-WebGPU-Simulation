@@ -31,11 +31,11 @@ const splashTextures = [
 
 // Configuration
 const RAIN_COUNT = 1600;
-const SNOW_COUNT = 1000;
+const SNOW_COUNT = 3200;
 const SPLASH_POOL_SIZE = 50;
 
-const BOX_WIDTH = 34.0;
-const BOX_DEPTH = 34.0;
+const BOX_WIDTH = 32.0;
+const BOX_DEPTH = 32.0;
 const BOX_HEIGHT = 22.0;
 
 let weatherGroup = null;
@@ -218,7 +218,7 @@ export function initWeatherFx(scene) {
     }
 
     // 3. ❄️ SNOW INSTANCED MESH
-    const snowGeom = createCrossQuadGeometry(0.14, 0.14);
+    const snowGeom = createCrossQuadGeometry(0.18, 0.18);
     const snowMat = new THREE.MeshBasicMaterial({
         map: snowTexture,
         color: 0xffffff,
@@ -236,7 +236,7 @@ export function initWeatherFx(scene) {
         const x = (Math.random() - 0.5) * BOX_WIDTH;
         const y = Math.random() * BOX_HEIGHT;
         const z = (Math.random() - 0.5) * BOX_DEPTH;
-        const speed = 2.6 + Math.random() * 1.6;
+        const speed = 2.2 + Math.random() * 2.2;
         const phaseX = Math.random() * Math.PI * 2;
         const phaseZ = Math.random() * Math.PI * 2;
 
