@@ -10,6 +10,7 @@ import { initCelestial, setCelestialTargetAngle, setCelestialAngleImmediate, upd
 import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
 import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setFogTier } from './fog.js';
 import { initCampfire, updateCampfire } from './campfire.js';
+import { initWeatherFx, setWeatherCondition, getWeatherCondition, updateWeatherFx } from './weatherFx.js';
 
 
 // 🌸 BSL-style Foliage & Cherry Blossom Waving Shader Node (Three Shading Language)
@@ -226,6 +227,9 @@ export async function initScene() {
     // ☁️ Initialize BSL Cloud System with CLOUD_REVEAL
     initClouds(scene);
 
+    // 🌧️ Initialize Minecraft Weather FX (Rain, Thunderstorm, Snow, Splashes, Lightning)
+    initWeatherFx(scene);
+
 
 
 
@@ -412,6 +416,9 @@ export async function initScene() {
 
         // ☁️ Update 3D Blocky Clouds (Wind drift & Sun parting)
         updateClouds(delta, camera.position, sunLightRef ? sunLightRef.position : null);
+
+        // 🌧️ Update Dynamic Minecraft Weather FX (Precipitation, Splashes, Lightning, Overcast)
+        updateWeatherFx(delta, camera, sceneRef ? sceneRef.background : null, sunLightRef, ambientLightRef);
 
         controls.update();
         renderer.render(scene, camera);
@@ -942,9 +949,11 @@ if (typeof window !== 'undefined') {
     window.getCalibrationPoints = getCalibrationPoints;
     window.clearCalibrationPoints = clearCalibrationPoints;
     window.calibrationRecords = calibrationRecords;
+    window.setWeather = setWeatherCondition;
+    window.getWeather = getWeatherCondition;
 }
 
-export { setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters };
+export { setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setWeatherCondition, getWeatherCondition };
 
 
 

@@ -1,4 +1,4 @@
-import { setClockTimeTo } from "./scene";
+import { setClockTimeTo, setWeatherCondition } from "./scene";
 
 export function initWeatherApp() {
     getWeather();
@@ -72,6 +72,11 @@ async function fetchWeather(city) {
         // ⏰ Tell the 3D Clock to spin to this city's exact local time!
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
 
+        // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
+        const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';
+        setWeatherCondition(weatherMain);
+        window.dispatchEvent(new CustomEvent('mc-weather-update', { detail: { main: weatherMain, description: weatherData.weather[0].description } }));
+
         localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         searchBtn.textContent = "Search";
@@ -114,6 +119,11 @@ async function fetchWeatherByCoords(lat, lon) {
 
         // ⏰ Tell the 3D Clock to spin to this city's exact local time!
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
+
+        // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
+        const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';
+        setWeatherCondition(weatherMain);
+        window.dispatchEvent(new CustomEvent('mc-weather-update', { detail: { main: weatherMain, description: weatherData.weather[0].description } }));
 
         localTime.textContent = cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 

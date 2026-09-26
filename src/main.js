@@ -13,7 +13,9 @@ import {
     recordCalibrationPoint,
     setManualFogDensity,
     getManualFogDensity,
-    clearManualFogDensity
+    clearManualFogDensity,
+    setWeatherCondition,
+    getWeatherCondition
 } from './scene.js';
 
 // 1. Initialize 2D Weather UI
@@ -46,7 +48,41 @@ tierButtons.forEach(btn => {
     });
 });
 
-// 4. Toggle Weather UI on screen
+// 4. Setup Weather Preset HUD Controls
+const weatherButtons = document.querySelectorAll('.weather-pill-btn');
+
+function updateActiveWeatherUI(weather) {
+    const normalized = (weather || 'clear').toLowerCase();
+    let target = 'clear';
+    if (normalized.includes('thunder') || normalized.includes('storm')) target = 'thunderstorm';
+    else if (normalized.includes('rain') || normalized.includes('drizzle')) target = 'rain';
+    else if (normalized.includes('snow') || normalized.includes('sleet') || normalized.includes('blizzard')) target = 'snow';
+    else if (normalized.includes('cloud') || normalized.includes('overcast') || normalized.includes('mist') || normalized.includes('fog')) target = 'clouds';
+
+    weatherButtons.forEach(btn => {
+        if (btn.dataset.weather === target) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+}
+
+weatherButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const weather = btn.dataset.weather;
+        updateActiveWeatherUI(weather);
+        setWeatherCondition(weather);
+    });
+});
+
+window.addEventListener('mc-weather-update', (e) => {
+    if (e.detail && e.detail.main) {
+        updateActiveWeatherUI(e.detail.main);
+    }
+});
+
+// 5. Toggle Weather UI on screen
 const weatherToggleBtn = document.getElementById('toggle-weather-ui');
 const appContainer = document.querySelector('.app-container');
 
