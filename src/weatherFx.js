@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { playThunder, updateAudioWeather } from './audio.js';
 
 // =========================================================================
 // 🌧️ Dynamic Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast)
@@ -341,6 +342,9 @@ function triggerLightningStrike(camPos) {
         lightningMesh.visible = true;
     }
 
+    // ⚡ Trigger realistic rolling thunder sound with acoustic mountain delay
+    playThunder();
+
     nextLightningTime = 6.0 + Math.random() * 10.0;
     lightningTimer = 0.0;
 }
@@ -563,4 +567,7 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
         const dimFactor = 1.0 - (stormIntensity * 0.65 + rainIntensity * 0.40 + snowIntensity * 0.20 + cloudsIntensity * 0.15);
         ambientLight.intensity *= Math.max(0.18, dimFactor);
     }
+
+    // 🔊 Modulate dynamic weather soundscape volumes
+    updateAudioWeather(activeWeather, rainIntensity, stormIntensity, snowIntensity, cloudsIntensity);
 }

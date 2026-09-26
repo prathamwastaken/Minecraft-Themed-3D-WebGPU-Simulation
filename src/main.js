@@ -17,6 +17,7 @@ import {
     setWeatherCondition,
     getWeatherCondition
 } from './scene.js';
+import { initAudio, toggleMute, getIsMuted, unlockAudioOnInteraction } from './audio.js';
 
 // 1. Initialize 2D Weather UI
 initWeatherApp();
@@ -82,7 +83,46 @@ window.addEventListener('mc-weather-update', (e) => {
     }
 });
 
-// 5. Toggle Weather UI on screen
+// 5. Setup Audio & Atmosphere Ambience Controls
+const audioToggleBtn = document.getElementById('toggle-audio-btn');
+
+function updateAudioUI(muted) {
+    if (!audioToggleBtn) return;
+    if (muted) {
+        audioToggleBtn.textContent = '🔇 Muted';
+        audioToggleBtn.classList.add('muted');
+    } else {
+        audioToggleBtn.textContent = '🔊 Sound';
+        audioToggleBtn.classList.remove('muted');
+    }
+}
+
+if (audioToggleBtn) {
+    updateAudioUI(getIsMuted());
+
+    audioToggleBtn.addEventListener('click', () => {
+        unlockAudioOnInteraction();
+        const muted = toggleMute();
+        updateAudioUI(muted);
+    });
+}
+
+window.addEventListener('mc-audio-status', (e) => {
+    if (e.detail) {
+        updateAudioUI(e.detail.isMuted);
+    }
+});
+
+// Auto-unlock audio context on user interaction (browser policy)
+const handleFirstInteraction = () => {
+    unlockAudioOnInteraction();
+    window.removeEventListener('pointerdown', handleFirstInteraction);
+    window.removeEventListener('keydown', handleFirstInteraction);
+};
+window.addEventListener('pointerdown', handleFirstInteraction);
+window.addEventListener('keydown', handleFirstInteraction);
+
+// 6. Toggle Weather UI on screen
 const weatherToggleBtn = document.getElementById('toggle-weather-ui');
 const appContainer = document.querySelector('.app-container');
 

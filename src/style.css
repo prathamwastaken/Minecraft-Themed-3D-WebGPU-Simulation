@@ -310,6 +310,20 @@ h1 {
   border-color: #8ac4e8;
 }
 
+.hud-audio-btn {
+  background: rgba(30, 30, 38, 0.85);
+  color: #fff;
+  border: 2px solid #555;
+  box-shadow: 2px 2px 0px #000;
+  border-radius: 4px;
+}
+
+.hud-audio-btn.muted {
+  color: #888;
+  border-color: #444;
+  background: #222228;
+}
+
 .hud-weather-btn {
   background: rgba(30, 30, 38, 0.85);
   color: #fff;
