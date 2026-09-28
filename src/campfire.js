@@ -30,8 +30,26 @@ let smokeTextures = [];
 
 export function initCampfire(scene, position) {
     if (campfireGroup) {
+        // If campfire already exists in this scene, simply update position and preserve active smoke/fire
+        if (campfireGroup.parent === scene) {
+            campfireGroup.position.copy(position);
+            campfireGroup.position.y -= 0.2;
+            return campfireGroup;
+        }
         scene.remove(campfireGroup);
+        campfireGroup.traverse((c) => {
+            if (c.geometry) c.geometry.dispose();
+            if (c.material) {
+                const mats = Array.isArray(c.material) ? c.material : [c.material];
+                mats.forEach(m => m.dispose());
+            }
+        });
+        campfireGroup = null;
     }
+
+    // Always clear particle references when performing a fresh initialization
+    smokeParticles.length = 0;
+    smokeTimer = 0;
 
     campfireGroup = new THREE.Group();
     campfireGroup.renderOrder = 10;
@@ -129,12 +147,14 @@ export function initCampfire(scene, position) {
     campfireGroup.add(fireMesh2);
 
     // ─── 3. Smoke Particle System ───
-    for (let i = 0; i < 12; i++) {
-        const tex = textureLoader.load(`/textures/campfire/big_smoke_${i}.png`);
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        smokeTextures.push(tex);
+    if (smokeTextures.length === 0) {
+        for (let i = 0; i < 12; i++) {
+            const tex = textureLoader.load(`/textures/campfire/big_smoke_${i}.png`);
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            smokeTextures.push(tex);
+        }
     }
 
     // We'll use a PlaneGeometry for particles and manual lookAt for billboarding
