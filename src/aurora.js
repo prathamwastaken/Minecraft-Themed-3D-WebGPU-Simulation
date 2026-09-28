@@ -126,13 +126,15 @@ export function initAurora(scene) {
 
     auroraTexture = createAuroraTexture();
 
-    // 🌌 3 Curtains of Northern Lights positioned across the Northern Horizon:
-    // Steve looks towards +X (front) and -Z (left).
-    // The northern horizon spans angle ~1.8 rad to 3.8 rad (wrapping around -Z to +X).
+    // 🌌 3 Curtains of Northern Lights positioned across the Open Right & Center Sky:
+    // Steve looks forward along +X (angle ~1.57 rad) and right along +Z (angle ~0 rad).
+    // The cherry tree is on the left (-Z, angle ~3.14 rad).
+    // Placing the arc between 0.08 rad and 2.05 rad spreads it across the wide open sky on the right side!
+    // Lowered baseElevation to 350-400 and height to 320-360 so it sits below HUD buttons and above mountains.
     const curtainConfigs = [
-        { radius: 1350, height: 420, baseElevation: 580, startAngle: 1.7, endAngle: 3.9, tint: 0x55ffaa, opacity: 0.85, repeatX: 2.2 },
-        { radius: 1480, height: 380, baseElevation: 620, startAngle: 1.5, endAngle: 4.1, tint: 0x33e5ff, opacity: 0.65, repeatX: 3.0 },
-        { radius: 1620, height: 460, baseElevation: 660, startAngle: 1.9, endAngle: 3.7, tint: 0xc855ff, opacity: 0.45, repeatX: 2.6 }
+        { radius: 1350, height: 340, baseElevation: 360, startAngle: 0.15, endAngle: 1.95, tint: 0x55ffaa, opacity: 0.90, repeatX: 2.2 },
+        { radius: 1480, height: 320, baseElevation: 380, startAngle: 0.05, endAngle: 2.10, tint: 0x33e5ff, opacity: 0.70, repeatX: 2.8 },
+        { radius: 1620, height: 360, baseElevation: 410, startAngle: 0.25, endAngle: 1.85, tint: 0xc855ff, opacity: 0.50, repeatX: 2.4 }
     ];
 
     curtainConfigs.forEach((cfg, idx) => {
@@ -214,18 +216,18 @@ export function triggerShootingStar() {
     const availableMesh = meteorMeshPool.find(m => !m.visible);
     if (!availableMesh) return null;
 
-    // Random position in the upper Northern/Overhead sky
-    const angle = 1.8 + Math.random() * 2.0; // Northern arc
-    const dist = 1400.0 + Math.random() * 250.0;
+    // Random position in the open front/right sky
+    const angle = 0.15 + Math.random() * 1.8; // Front to Right arc
+    const dist = 1350.0 + Math.random() * 250.0;
     const startX = Math.sin(angle) * dist;
-    const startY = 950.0 + Math.random() * 450.0;
+    const startY = 650.0 + Math.random() * 300.0;
     const startZ = Math.cos(angle) * dist;
 
-    // Downward & forward diagonal velocity vector
-    const speed = 1600.0 + Math.random() * 600.0;
-    const dirX = (Math.random() - 0.5) * 0.8 + 0.6; // Travel towards horizon
-    const dirY = -(0.55 + Math.random() * 0.35);    // Downward angle
-    const dirZ = (Math.random() - 0.5) * 0.8;
+    // Downward & forward diagonal velocity vector across valley
+    const speed = 1500.0 + Math.random() * 500.0;
+    const dirX = (Math.random() - 0.5) * 0.7 + 0.5; // Travel towards horizon
+    const dirY = -(0.45 + Math.random() * 0.30);    // Downward diagonal streak
+    const dirZ = (Math.random() - 0.5) * 0.7;
     const dir = new THREE.Vector3(dirX, dirY, dirZ).normalize();
 
     availableMesh.position.set(startX, startY, startZ);
