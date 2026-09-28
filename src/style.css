@@ -567,6 +567,37 @@ h1 {
   letter-spacing: -0.2px;
 }
 
+/* 🌙 Moon Phase Controls */
+.moon-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.moon-phase-display {
+  font-family: 'Minecraft', monospace;
+  font-size: 11px;
+  color: #b0c4de;
+  font-weight: bold;
+  text-shadow: 1px 1px 0px #000;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.moon-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.moon-slider {
+  flex: 1;
+  accent-color: #b0c4de;
+  cursor: pointer;
+}
+
 /* 🌫️ Fog Density Slider & Controls */
 .fog-hud-header {
   display: flex;

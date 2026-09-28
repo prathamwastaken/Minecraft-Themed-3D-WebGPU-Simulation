@@ -64,6 +64,18 @@
       <span class="sun-coords-display" id="sun-coords-display">X: 0.0 | Y: 590.0 | Z: 0.0 (Elev: 90°)</span>
     </div>
 
+    <!-- 🌙 Interactive Moon Phase Selector -->
+    <div class="moon-hud-header" id="moon-hud-header">
+      <span class="hud-subtitle">🌙 Moon Phase:</span>
+      <span class="moon-phase-display" id="moon-phase-display">Full Moon</span>
+      <button class="time-btn-mini active" id="moon-auto-btn" title="Sync to live astronomical real-world phase">Auto</button>
+    </div>
+    <div class="moon-controls-row">
+      <button class="time-btn time-btn-mini" id="moon-prev-btn" title="Previous Moon Phase">◀</button>
+      <input type="range" id="moon-phase-slider" min="0" max="7" step="1" value="0" class="time-slider moon-slider" />
+      <button class="time-btn time-btn-mini" id="moon-next-btn" title="Next Moon Phase">▶</button>
+    </div>
+
     <!-- 🌫️ Interactive Fog Density / Intensity Slider -->
     <div class="fog-hud-header">
       <span class="hud-subtitle">🌫️ Fog Density:</span>

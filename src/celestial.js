@@ -165,6 +165,17 @@ export function initCelestial(scene) {
 
 let currentMoonPhaseIndex = 0;
 
+export const MOON_PHASE_NAMES = [
+    'Full Moon',
+    'Waning Gibbous',
+    'Third Quarter',
+    'Waning Crescent',
+    'New Moon',
+    'Waxing Crescent',
+    'First Quarter',
+    'Waxing Gibbous'
+];
+
 /**
  * Calculates the astronomical lunar phase index (0 to 7) for any given Date.
  * Uses a high-precision synodic month reference (Jan 11, 2024 New Moon).
@@ -181,21 +192,11 @@ export function calculateLunarPhaseIndex(date = new Date()) {
 
     // 8 bins centered on each of the 8 canonical phases
     const phaseIndex = Math.floor(((cycleFraction + 0.5 + (1 / 16)) % 1.0) * 8);
-    const names = [
-        'Full Moon',
-        'Waning Gibbous',
-        'Third Quarter',
-        'Waning Crescent',
-        'New Moon',
-        'Waxing Crescent',
-        'First Quarter',
-        'Waxing Gibbous'
-    ];
 
     return {
         phaseIndex,
         cycleFraction,
-        name: names[phaseIndex]
+        name: MOON_PHASE_NAMES[phaseIndex]
     };
 }
 

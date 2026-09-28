@@ -24,6 +24,13 @@ import {
     unlockAudioOnInteraction,
     chooseAudioOutputDevice
 } from './audio.js';
+import { 
+    setMoonPhase, 
+    setMoonPhaseForDate, 
+    getCurrentMoonPhase, 
+    MOON_PHASE_NAMES, 
+    calculateLunarPhaseIndex 
+} from './celestial.js';
 
 // 1. Initialize 2D Weather UI
 initWeatherApp();
@@ -298,6 +305,63 @@ if (fogResetBtn) {
         if (fogDensitySlider) fogDensitySlider.value = info.fogDensity.toFixed(2);
         if (fogDensityDisplay) fogDensityDisplay.textContent = `${info.fogDensity.toFixed(2)} (Auto)`;
         logSunCalibrationPoint('Reset to Auto Fog Curve');
+    });
+}
+
+// 🌙 Interactive Moon Phase HUD Controls
+const moonPhaseDisplay = document.getElementById('moon-phase-display');
+const moonAutoBtn = document.getElementById('moon-auto-btn');
+const moonPrevBtn = document.getElementById('moon-prev-btn');
+const moonNextBtn = document.getElementById('moon-next-btn');
+const moonPhaseSlider = document.getElementById('moon-phase-slider');
+
+function updateMoonPhaseUI(phaseIdx) {
+    const p = ((Math.floor(phaseIdx) % 8) + 8) % 8;
+    if (moonPhaseSlider) moonPhaseSlider.value = p;
+    if (moonPhaseDisplay) {
+        moonPhaseDisplay.textContent = `${MOON_PHASE_NAMES[p]} (${p}/7)`;
+    }
+}
+
+// Initialize on page load with today's real astronomical moon phase
+const currentLunar = calculateLunarPhaseIndex();
+updateMoonPhaseUI(currentLunar.phaseIndex);
+if (moonAutoBtn) moonAutoBtn.classList.add('active');
+
+if (moonPhaseSlider) {
+    moonPhaseSlider.addEventListener('input', (e) => {
+        if (moonAutoBtn) moonAutoBtn.classList.remove('active');
+        const p = parseInt(e.target.value, 10);
+        setMoonPhase(p);
+        updateMoonPhaseUI(p);
+    });
+}
+
+if (moonPrevBtn) {
+    moonPrevBtn.addEventListener('click', () => {
+        if (moonAutoBtn) moonAutoBtn.classList.remove('active');
+        const current = getCurrentMoonPhase();
+        const prev = (current - 1 + 8) % 8;
+        setMoonPhase(prev);
+        updateMoonPhaseUI(prev);
+    });
+}
+
+if (moonNextBtn) {
+    moonNextBtn.addEventListener('click', () => {
+        if (moonAutoBtn) moonAutoBtn.classList.remove('active');
+        const current = getCurrentMoonPhase();
+        const next = (current + 1) % 8;
+        setMoonPhase(next);
+        updateMoonPhaseUI(next);
+    });
+}
+
+if (moonAutoBtn) {
+    moonAutoBtn.addEventListener('click', () => {
+        moonAutoBtn.classList.add('active');
+        const info = setMoonPhaseForDate(new Date());
+        updateMoonPhaseUI(info.phaseIndex);
     });
 }
 
