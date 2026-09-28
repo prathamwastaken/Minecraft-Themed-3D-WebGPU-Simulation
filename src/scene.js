@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { positionLocal, positionWorld, time, sin, cos, vec3, float, Fn } from 'three/tsl';
+import { positionLocal, positionWorld, time, sin, cos, vec3, float, Fn, pass } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -11,6 +12,9 @@ import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
 import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setFogTier } from './fog.js';
 import { initCampfire, updateCampfire } from './campfire.js';
 import { initWeatherFx, setWeatherCondition, getWeatherCondition, updateWeatherFx } from './weatherFx.js';
+
+let renderPipeline = null;
+let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
 
 
 // 🌸 BSL-style Foliage & Cherry Blossom Waving Shader Node (Three Shading Language)
@@ -179,11 +183,26 @@ export async function initScene() {
         canvas: canvas,
         antialias: true
     });
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     await renderer.init();
+    rendererRef = renderer;
+
+    // ✨ Choice 2: Hardware TSL Bloom RenderPipeline
+    try {
+        renderPipeline = new THREE.RenderPipeline(renderer);
+        const scenePass = pass(scene, camera);
+        const scenePassColor = scenePass.getTextureNode('output');
+        // Gentle bloom with smooth radius: strength = 0.55, radius = 0.40, threshold = 0.68
+        const bloomPass = bloom(scenePassColor, 0.55, 0.40, 0.68);
+        renderPipeline.outputNode = scenePassColor.add(bloomPass);
+        console.log('✨ TSL Hardware Bloom RenderPipeline initialized');
+    } catch (e) {
+        console.warn('TSL RenderPipeline setup notice (fallback active):', e);
+        renderPipeline = null;
+    }
+
+    setShaderMode(currentShaderMode);
 
     // ⏱️ Temporary Top-Right FPS Meter
     const stats = new Stats();
@@ -425,7 +444,15 @@ export async function initScene() {
         updateWeatherFx(delta, camera, sceneRef ? sceneRef.background : null, sunLightRef, ambientLightRef);
 
         controls.update();
-        renderer.render(scene, camera);
+        if (currentShaderMode === 'bloom' && renderPipeline) {
+            try {
+                renderPipeline.render();
+            } catch (err) {
+                renderer.render(scene, camera);
+            }
+        } else {
+            renderer.render(scene, camera);
+        }
         stats.update();
     });
 
@@ -942,6 +969,39 @@ export function clearCalibrationPoints() {
     return calibrationRecords;
 }
 
+export function setShaderMode(mode) {
+    currentShaderMode = mode; // 'off' | 'filmic' | 'bloom'
+    if (rendererRef) {
+        if (mode === 'filmic') {
+            rendererRef.toneMapping = THREE.ACESFilmicToneMapping;
+            rendererRef.toneMappingExposure = 1.05;
+        } else if (mode === 'bloom') {
+            rendererRef.toneMapping = THREE.NeutralToneMapping;
+            rendererRef.toneMappingExposure = 1.02;
+        } else {
+            rendererRef.toneMapping = THREE.NoToneMapping;
+            rendererRef.toneMappingExposure = 1.0;
+        }
+    }
+    const canvas = document.getElementById('webGPU-canvas');
+    if (canvas) {
+        canvas.classList.toggle('shader-bloom-active', mode === 'bloom');
+        canvas.classList.toggle('shader-filmic-active', mode === 'filmic');
+    }
+    const overlay = document.getElementById('bloom-vignette-overlay');
+    if (overlay) {
+        overlay.classList.toggle('active', mode === 'bloom');
+    }
+    localStorage.setItem('mc_shader_mode', mode);
+    window.dispatchEvent(new CustomEvent('mc-shader-mode-changed', { detail: { mode } }));
+    console.log(`✨ Shader style set to: ${mode}`);
+    return currentShaderMode;
+}
+
+export function getShaderMode() {
+    return currentShaderMode;
+}
+
 // 🌐 Expose global developer helpers on window
 if (typeof window !== 'undefined') {
     window.getSun = getSunInfo;
@@ -955,6 +1015,8 @@ if (typeof window !== 'undefined') {
     window.calibrationRecords = calibrationRecords;
     window.setWeather = setWeatherCondition;
     window.getWeather = getWeatherCondition;
+    window.setShaderMode = setShaderMode;
+    window.getShaderMode = getShaderMode;
 }
 
 export { setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setWeatherCondition, getWeatherCondition };

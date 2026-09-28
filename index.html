@@ -16,6 +16,7 @@
 
 
   <canvas id="webGPU-canvas"></canvas>
+  <div id="bloom-vignette-overlay" class="bloom-vignette-overlay"></div>
 
   <!-- 🎮 Floating Minecraft HUD & Video Settings -->
   <div class="hud-bar">
@@ -30,6 +31,11 @@
       <button class="hud-btn weather-pill-btn" data-weather="rain" title="Minecraft Rain & Splashes">🌧️ Rain</button>
       <button class="hud-btn weather-pill-btn" data-weather="thunderstorm" title="Thunderstorm & Lightning">⚡ Storm</button>
       <button class="hud-btn weather-pill-btn" data-weather="snow" title="Minecraft Snowfall">❄️ Snow</button>
+    </div>
+    <!-- ✨ Shader Look / Bloom Choice Toggles -->
+    <div class="shader-pill-group" id="shader-pill-group">
+      <button class="hud-btn shader-pill-btn" id="shader-btn-filmic" data-shader="filmic" title="Choice 1: ACES Filmic Tone Mapping (Soft Cinematic Rolloff)">🎬 Filmic</button>
+      <button class="hud-btn shader-pill-btn" id="shader-btn-bloom" data-shader="bloom" title="Choice 2: Soft Dreamy Bloom & Atmosphere Glow">✨ Soft Bloom</button>
     </div>
     <button class="hud-btn" id="toggle-time-hud">⏱️ Time Speed</button>
     <div class="audio-hud-group">

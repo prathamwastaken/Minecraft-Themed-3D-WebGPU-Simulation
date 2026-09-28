@@ -15,7 +15,9 @@ import {
     getManualFogDensity,
     clearManualFogDensity,
     setWeatherCondition,
-    getWeatherCondition
+    getWeatherCondition,
+    setShaderMode,
+    getShaderMode
 } from './scene.js';
 import { 
     initAudio, 
@@ -93,6 +95,39 @@ weatherButtons.forEach(btn => {
 window.addEventListener('mc-weather-update', (e) => {
     if (e.detail && e.detail.main) {
         updateActiveWeatherUI(e.detail.main);
+    }
+});
+
+// 4b. Setup Shader Look / Bloom Choice Toggles
+const shaderButtons = document.querySelectorAll('.shader-pill-btn');
+
+function updateActiveShaderUI(mode) {
+    shaderButtons.forEach(btn => {
+        if (btn.dataset.shader === mode) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+}
+
+const currentActiveShader = localStorage.getItem('mc_shader_mode') || 'bloom';
+updateActiveShaderUI(currentActiveShader);
+
+shaderButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+        const targetShader = btn.dataset.shader;
+        const current = getShaderMode();
+        // Toggle off if already active, otherwise switch to selected choice
+        const nextMode = (current === targetShader) ? 'off' : targetShader;
+        updateActiveShaderUI(nextMode);
+        setShaderMode(nextMode);
+    });
+});
+
+window.addEventListener('mc-shader-mode-changed', (e) => {
+    if (e.detail && e.detail.mode) {
+        updateActiveShaderUI(e.detail.mode);
     }
 });
 

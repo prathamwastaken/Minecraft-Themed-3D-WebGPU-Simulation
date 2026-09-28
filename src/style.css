@@ -317,6 +317,71 @@ h1 {
   gap: 2px;
 }
 
+/* ✨ Shader Look & Bloom Choice Buttons */
+.shader-pill-group {
+  display: flex;
+  background: rgba(30, 30, 38, 0.85);
+  border: 2px solid #555;
+  box-shadow: 2px 2px 0px #000;
+  padding: 3px;
+  border-radius: 4px;
+  gap: 4px;
+}
+
+.shader-pill-btn {
+  background: #3c3c46;
+  color: #bbb;
+  border: 2px solid #222;
+  font-family: 'Minecraft', monospace;
+  font-size: 13px;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-shadow: 1px 1px 0px #000;
+}
+
+.shader-pill-btn:hover {
+  background: #4e4e5a;
+  color: #fff;
+}
+
+.shader-pill-btn.active {
+  color: #fff;
+  box-shadow: inset 1px 1px 0px rgba(255, 255, 255, 0.35), inset -1px -1px 0px rgba(0, 0, 0, 0.5);
+}
+
+.shader-pill-btn[data-shader="filmic"].active {
+  background: #733c75;
+  border-color: #ba57bd;
+  box-shadow: inset 1px 1px 0px #e08fe3, inset -1px -1px 0px #421e44;
+}
+
+.shader-pill-btn[data-shader="bloom"].active {
+  background: #205c6d;
+  border-color: #3bb2cf;
+  box-shadow: inset 1px 1px 0px #7ae4fc, inset -1px -1px 0px #133c47;
+}
+
+/* 🌸 Soft Bloom Atmosphere & Canvas Softening */
+#webGPU-canvas.shader-bloom-active {
+  filter: contrast(104%) saturate(114%) brightness(102%);
+}
+
+.bloom-vignette-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 235, 195, 0.10) 0%, rgba(180, 215, 255, 0.04) 55%, rgba(10, 15, 30, 0.15) 100%);
+  mix-blend-mode: screen;
+}
+
+.bloom-vignette-overlay.active {
+  opacity: 1;
+}
+
 .hud-audio-btn {
   background: rgba(30, 30, 38, 0.85);
   color: #fff;
