@@ -1,4 +1,5 @@
 import { setClockTimeTo, setWeatherCondition } from "./scene";
+import { setMoonPhaseForDate } from "./celestial";
 
 export function initWeatherApp() {
     getWeather();
@@ -71,6 +72,8 @@ async function fetchWeather(city) {
         const cityTime = new Date(utcTime + weatherData.timezone * 1000);
         // ⏰ Tell the 3D Clock to spin to this city's exact local time!
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
+        // 🌙 Sync Moon Phase to this city's local date!
+        setMoonPhaseForDate(cityTime);
 
         // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
         const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';
@@ -119,6 +122,8 @@ async function fetchWeatherByCoords(lat, lon) {
 
         // ⏰ Tell the 3D Clock to spin to this city's exact local time!
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
+        // 🌙 Sync Moon Phase to this city's local date!
+        setMoonPhaseForDate(cityTime);
 
         // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
         const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';

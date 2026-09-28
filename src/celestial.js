@@ -153,18 +153,70 @@ export function initCelestial(scene) {
     moonGlow.rotation.x = -Math.PI / 2;
     celestialGroup.add(moonGlow);
 
+    // Sync moon phase to today's real-world astronomical lunar phase
+    const initialLunar = calculateLunarPhaseIndex();
+    setMoonPhase(initialLunar.phaseIndex);
+    console.log(`🌙 Initialized Moon Phase to ${initialLunar.name} (Phase ${initialLunar.phaseIndex}, cycle: ${(initialLunar.cycleFraction * 100).toFixed(1)}%)`);
+
     scene.add(celestialGroup);
     console.log('☀️ Celestial System (Sun & Moon) initialized: Rises in Front (+X), leans Right (+Z).');
     return celestialGroup;
 }
 
+let currentMoonPhaseIndex = 0;
+
+/**
+ * Calculates the astronomical lunar phase index (0 to 7) for any given Date.
+ * Uses a high-precision synodic month reference (Jan 11, 2024 New Moon).
+ * 
+ * Phases:
+ * 0: Full Moon, 1: Waning Gibbous, 2: Third Quarter, 3: Waning Crescent
+ * 4: New Moon,  5: Waxing Crescent, 6: First Quarter,  7: Waxing Gibbous
+ */
+export function calculateLunarPhaseIndex(date = new Date()) {
+    const knownNewMoon = 1704974220000; // Jan 11, 2024, 11:57:00 UTC
+    const lunarCycleMs = 29.53058867 * 86400 * 1000; // ~29.53 days synodic month
+    const diff = date.getTime() - knownNewMoon;
+    const cycleFraction = ((diff % lunarCycleMs) + lunarCycleMs) % lunarCycleMs / lunarCycleMs;
+
+    // 8 bins centered on each of the 8 canonical phases
+    const phaseIndex = Math.floor(((cycleFraction + 0.5 + (1 / 16)) % 1.0) * 8);
+    const names = [
+        'Full Moon',
+        'Waning Gibbous',
+        'Third Quarter',
+        'Waning Crescent',
+        'New Moon',
+        'Waxing Crescent',
+        'First Quarter',
+        'Waxing Gibbous'
+    ];
+
+    return {
+        phaseIndex,
+        cycleFraction,
+        name: names[phaseIndex]
+    };
+}
+
 export function setMoonPhase(phaseIndex = 0) {
-    const p = Math.max(0, Math.min(7, Math.floor(phaseIndex)));
+    const p = ((Math.floor(phaseIndex) % 8) + 8) % 8;
+    currentMoonPhaseIndex = p;
     const col = p % 4;
     const row = Math.floor(p / 4); // 0 = top row (0..3), 1 = bottom row (4..7)
     if (moonTextureRef) {
         moonTextureRef.offset.set(col * 0.25, row === 0 ? 0.5 : 0.0);
     }
+}
+
+export function setMoonPhaseForDate(date = new Date()) {
+    const info = calculateLunarPhaseIndex(date);
+    setMoonPhase(info.phaseIndex);
+    return info;
+}
+
+export function getCurrentMoonPhase() {
+    return currentMoonPhaseIndex;
 }
 
 // 📐 Convert 24-hour time to celestial rotation angle (in radians)
