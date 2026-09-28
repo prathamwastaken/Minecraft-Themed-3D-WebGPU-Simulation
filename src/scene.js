@@ -179,6 +179,8 @@ export async function initScene() {
         canvas: canvas,
         antialias: true
     });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     await renderer.init();
