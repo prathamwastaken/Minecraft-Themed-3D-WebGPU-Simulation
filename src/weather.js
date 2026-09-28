@@ -74,6 +74,7 @@ async function fetchWeather(city) {
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
         // 🌙 Sync Moon Phase to this city's local date!
         setMoonPhaseForDate(cityTime);
+        window.dispatchEvent(new CustomEvent('mc-city-time-updated', { detail: { cityTime } }));
 
         // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
         const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';
@@ -124,6 +125,7 @@ async function fetchWeatherByCoords(lat, lon) {
         setClockTimeTo(cityTime.getHours(), cityTime.getMinutes());
         // 🌙 Sync Moon Phase to this city's local date!
         setMoonPhaseForDate(cityTime);
+        window.dispatchEvent(new CustomEvent('mc-city-time-updated', { detail: { cityTime } }));
 
         // 🌧️ Trigger 3D Minecraft Weather FX (Rain, Thunderstorm, Snow, Overcast, Clear)
         const weatherMain = weatherData.weather && weatherData.weather[0] ? weatherData.weather[0].main : 'Clear';

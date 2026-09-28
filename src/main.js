@@ -315,6 +315,9 @@ const moonPrevBtn = document.getElementById('moon-prev-btn');
 const moonNextBtn = document.getElementById('moon-next-btn');
 const moonPhaseSlider = document.getElementById('moon-phase-slider');
 
+let isMoonAutoMode = true;
+let activeCityDate = new Date();
+
 function updateMoonPhaseUI(phaseIdx) {
     const p = ((Math.floor(phaseIdx) % 8) + 8) % 8;
     if (moonPhaseSlider) moonPhaseSlider.value = p;
@@ -323,13 +326,32 @@ function updateMoonPhaseUI(phaseIdx) {
     }
 }
 
+// 📡 Listen for external/astronomical moon phase changes to keep HUD in 100% sync
+window.addEventListener('mc-moon-phase-changed', (e) => {
+    if (e.detail && typeof e.detail.phaseIndex === 'number') {
+        updateMoonPhaseUI(e.detail.phaseIndex);
+    }
+});
+
+// 🌍 Listen for city time updates from weather queries
+window.addEventListener('mc-city-time-updated', (e) => {
+    if (e.detail && e.detail.cityTime) {
+        activeCityDate = new Date(e.detail.cityTime);
+        if (isMoonAutoMode) {
+            const info = setMoonPhaseForDate(activeCityDate);
+            updateMoonPhaseUI(info.phaseIndex);
+        }
+    }
+});
+
 // Initialize on page load with today's real astronomical moon phase
-const currentLunar = calculateLunarPhaseIndex();
+const currentLunar = setMoonPhaseForDate(activeCityDate);
 updateMoonPhaseUI(currentLunar.phaseIndex);
 if (moonAutoBtn) moonAutoBtn.classList.add('active');
 
 if (moonPhaseSlider) {
     moonPhaseSlider.addEventListener('input', (e) => {
+        isMoonAutoMode = false;
         if (moonAutoBtn) moonAutoBtn.classList.remove('active');
         const p = parseInt(e.target.value, 10);
         setMoonPhase(p);
@@ -339,6 +361,7 @@ if (moonPhaseSlider) {
 
 if (moonPrevBtn) {
     moonPrevBtn.addEventListener('click', () => {
+        isMoonAutoMode = false;
         if (moonAutoBtn) moonAutoBtn.classList.remove('active');
         const current = getCurrentMoonPhase();
         const prev = (current - 1 + 8) % 8;
@@ -349,6 +372,7 @@ if (moonPrevBtn) {
 
 if (moonNextBtn) {
     moonNextBtn.addEventListener('click', () => {
+        isMoonAutoMode = false;
         if (moonAutoBtn) moonAutoBtn.classList.remove('active');
         const current = getCurrentMoonPhase();
         const next = (current + 1) % 8;
@@ -359,8 +383,9 @@ if (moonNextBtn) {
 
 if (moonAutoBtn) {
     moonAutoBtn.addEventListener('click', () => {
+        isMoonAutoMode = true;
         moonAutoBtn.classList.add('active');
-        const info = setMoonPhaseForDate(new Date());
+        const info = setMoonPhaseForDate(activeCityDate);
         updateMoonPhaseUI(info.phaseIndex);
     });
 }

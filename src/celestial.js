@@ -17,6 +17,7 @@ let currentCelestialAngle = 0;
 let startCelestialAngle = 0;
 let targetCelestialAngle = 0;
 let moonTextureRef = null;
+let moonMaterialRef = null;
 
 function createSunGlowTexture() {
     const canvas = document.createElement('canvas');
@@ -128,6 +129,7 @@ export function initCelestial(scene) {
         depthWrite: false,
         fog: false
     });
+    moonMaterialRef = moonMaterial;
 
     moonMesh = new THREE.Mesh(moonGeometry, moonMaterial);
     // Position Moon directly opposite the Sun (-Y)
@@ -156,7 +158,7 @@ export function initCelestial(scene) {
     // Sync moon phase to today's real-world astronomical lunar phase
     const initialLunar = calculateLunarPhaseIndex();
     setMoonPhase(initialLunar.phaseIndex);
-    console.log(`🌙 Initialized Moon Phase to ${initialLunar.name} (Phase ${initialLunar.phaseIndex}, cycle: ${(initialLunar.cycleFraction * 100).toFixed(1)}%)`);
+    console.log(`🌙 Initialized Moon Phase to ${initialLunar.name} (Phase ${initialLunar.phaseIndex}, illumination: ${initialLunar.illumination})`);
 
     scene.add(celestialGroup);
     console.log('☀️ Celestial System (Sun & Moon) initialized: Rises in Front (+X), leans Right (+Z).');
@@ -166,47 +168,85 @@ export function initCelestial(scene) {
 let currentMoonPhaseIndex = 0;
 
 export const MOON_PHASE_NAMES = [
-    'Full Moon',
-    'Waning Gibbous',
-    'Third Quarter',
-    'Waning Crescent',
-    'New Moon',
-    'Waxing Crescent',
-    'First Quarter',
-    'Waxing Gibbous'
+    'Full Moon',        // 0
+    'Waning Gibbous',   // 1
+    'Third Quarter',    // 2
+    'Waning Crescent',  // 3
+    'New Moon',         // 4
+    'Waxing Crescent',  // 5
+    'First Quarter',    // 6
+    'Waxing Gibbous'    // 7
 ];
 
 /**
  * Calculates the astronomical lunar phase index (0 to 7) for any given Date.
- * Uses a high-precision synodic month reference (Jan 11, 2024 New Moon).
+ * Uses the Jean Meeus Julian Date astronomical synodic model.
  * 
  * Phases:
  * 0: Full Moon, 1: Waning Gibbous, 2: Third Quarter, 3: Waning Crescent
  * 4: New Moon,  5: Waxing Crescent, 6: First Quarter,  7: Waxing Gibbous
  */
 export function calculateLunarPhaseIndex(date = new Date()) {
-    const knownNewMoon = 1704974220000; // Jan 11, 2024, 11:57:00 UTC
-    const lunarCycleMs = 29.53058867 * 86400 * 1000; // ~29.53 days synodic month
-    const diff = date.getTime() - knownNewMoon;
-    const cycleFraction = ((diff % lunarCycleMs) + lunarCycleMs) % lunarCycleMs / lunarCycleMs;
+    const d = date instanceof Date ? date : new Date(date);
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth() + 1;
+    const day = d.getUTCDate() + (d.getUTCHours() + d.getUTCMinutes() / 60) / 24;
 
-    // 8 bins centered on each of the 8 canonical phases
-    const phaseIndex = Math.floor(((cycleFraction + 0.5 + (1 / 16)) % 1.0) * 8);
+    let y = year;
+    let m = month;
+    if (m <= 2) {
+        y -= 1;
+        m += 12;
+    }
+    const a = Math.floor(y / 100);
+    const b = 2 - a + Math.floor(a / 4);
+    const jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + day + b - 1524.5;
+
+    // Days since Jan 6, 2000 18:14 UTC (Known New Moon, JD 2451549.5)
+    const daysSinceNew = jd - 2451549.5;
+    const synodic = 29.53058867;
+    const cycleFraction = ((daysSinceNew % synodic) + synodic) % synodic / synodic;
+
+    // Astronomical boundaries for the 8 canonical phases
+    let phaseIndex;
+    if (cycleFraction < 0.03 || cycleFraction >= 0.97) phaseIndex = 4; // New Moon
+    else if (cycleFraction < 0.22) phaseIndex = 5; // Waxing Crescent
+    else if (cycleFraction < 0.28) phaseIndex = 6; // First Quarter
+    else if (cycleFraction < 0.47) phaseIndex = 7; // Waxing Gibbous
+    else if (cycleFraction < 0.53) phaseIndex = 0; // Full Moon
+    else if (cycleFraction < 0.72) phaseIndex = 1; // Waning Gibbous
+    else if (cycleFraction < 0.78) phaseIndex = 2; // Third Quarter
+    else phaseIndex = 3; // Waning Crescent
+
+    const illumination = ((1 - Math.cos(cycleFraction * 2 * Math.PI)) / 2 * 100);
 
     return {
         phaseIndex,
         cycleFraction,
-        name: MOON_PHASE_NAMES[phaseIndex]
+        name: MOON_PHASE_NAMES[phaseIndex],
+        illumination: illumination.toFixed(1) + '%'
     };
 }
 
-export function setMoonPhase(phaseIndex = 0) {
+export function setMoonPhase(phaseIndex = 0, silent = false) {
     const p = ((Math.floor(phaseIndex) % 8) + 8) % 8;
     currentMoonPhaseIndex = p;
     const col = p % 4;
     const row = Math.floor(p / 4); // 0 = top row (0..3), 1 = bottom row (4..7)
     if (moonTextureRef) {
         moonTextureRef.offset.set(col * 0.25, row === 0 ? 0.5 : 0.0);
+        moonTextureRef.needsUpdate = true;
+    }
+    if (moonMaterialRef) {
+        moonMaterialRef.needsUpdate = true;
+    }
+    if (!silent && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mc-moon-phase-changed', {
+            detail: {
+                phaseIndex: p,
+                name: MOON_PHASE_NAMES[p]
+            }
+        }));
     }
 }
 
@@ -280,5 +320,12 @@ export function getSunWorldPosition(targetVec = new THREE.Vector3()) {
         sunMesh.getWorldPosition(targetVec);
     }
     return targetVec;
+}
+
+if (typeof window !== 'undefined') {
+    window.setMoonPhase = setMoonPhase;
+    window.setMoonPhaseForDate = setMoonPhaseForDate;
+    window.getCurrentMoonPhase = getCurrentMoonPhase;
+    window.calculateLunarPhaseIndex = calculateLunarPhaseIndex;
 }
 
