@@ -715,6 +715,37 @@ h1 {
   cursor: pointer;
 }
 
+/* 🌌 Aurora Borealis Controls */
+.aurora-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.aurora-status-display {
+  font-family: 'Minecraft', monospace;
+  font-size: 11px;
+  color: #55ffaa;
+  font-weight: bold;
+  text-shadow: 1px 1px 0px #000;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.aurora-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aurora-slider {
+  flex: 1;
+  accent-color: #55ffaa;
+  cursor: pointer;
+}
+
 /* 📋 Calibration Actions */
 .hud-actions-row {
   display: flex;

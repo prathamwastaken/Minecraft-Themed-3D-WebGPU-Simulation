@@ -17,7 +17,12 @@ import {
     setWeatherCondition,
     getWeatherCondition,
     setShaderMode,
-    getShaderMode
+    getShaderMode,
+    triggerShootingStar,
+    setAuroraAutoMode,
+    toggleAuroraForceVisible,
+    setAuroraIntensity,
+    getAuroraState
 } from './scene.js';
 import { 
     initAudio, 
@@ -425,6 +430,74 @@ if (moonAutoBtn) {
     });
 }
 
+// 🌌 Interactive Aurora Borealis & Shooting Star Controls
+const auroraStatusDisplay = document.getElementById('aurora-status-display');
+const auroraAutoBtn = document.getElementById('aurora-auto-btn');
+const auroraToggleBtn = document.getElementById('aurora-toggle-btn');
+const auroraIntensitySlider = document.getElementById('aurora-intensity-slider');
+const meteorTriggerBtn = document.getElementById('meteor-trigger-btn');
+
+function updateAuroraHUDStatus(detail) {
+    if (!auroraStatusDisplay) return;
+    if (detail && detail.isForcedVisible) {
+        auroraStatusDisplay.textContent = 'Forced (Active)';
+        auroraStatusDisplay.style.color = '#55ffaa';
+    } else if (detail && detail.isAutoMode) {
+        if (detail.opacity > 0.05) {
+            auroraStatusDisplay.textContent = 'Active (Dancing)';
+            auroraStatusDisplay.style.color = '#55ffaa';
+        } else {
+            auroraStatusDisplay.textContent = 'Auto (Night)';
+            auroraStatusDisplay.style.color = '#88ccaa';
+        }
+    } else {
+        auroraStatusDisplay.textContent = 'Hidden (Off)';
+        auroraStatusDisplay.style.color = '#888888';
+    }
+}
+
+window.addEventListener('mc-aurora-state-changed', (e) => {
+    updateAuroraHUDStatus(e.detail);
+});
+
+if (auroraAutoBtn) {
+    auroraAutoBtn.addEventListener('click', () => {
+        setAuroraAutoMode(true);
+        auroraAutoBtn.classList.add('active');
+        if (auroraToggleBtn) auroraToggleBtn.classList.remove('active');
+    });
+}
+
+if (auroraToggleBtn) {
+    auroraToggleBtn.addEventListener('click', () => {
+        const isForced = toggleAuroraForceVisible();
+        if (isForced) {
+            auroraToggleBtn.classList.add('active');
+            if (auroraAutoBtn) auroraAutoBtn.classList.remove('active');
+        } else {
+            auroraToggleBtn.classList.remove('active');
+        }
+    });
+}
+
+if (auroraIntensitySlider) {
+    auroraIntensitySlider.addEventListener('input', (e) => {
+        setAuroraIntensity(e.target.value);
+    });
+}
+
+if (meteorTriggerBtn) {
+    meteorTriggerBtn.addEventListener('click', () => {
+        triggerShootingStar();
+        meteorTriggerBtn.textContent = '💫 Fired!';
+        meteorTriggerBtn.style.color = '#55ffff';
+        setTimeout(() => {
+            meteorTriggerBtn.textContent = '💫 Meteor';
+            meteorTriggerBtn.style.color = '';
+        }, 900);
+    });
+}
+
 // 📋 Record Calibration Point (Appends to array, copies full JSON to clipboard)
 if (btnRecordCalibration) {
     btnRecordCalibration.addEventListener('click', () => {
@@ -496,6 +569,10 @@ onTimeUpdate((hourFraction, speed, isPaused) => {
         if (fogDensitySlider) fogDensitySlider.value = info.fogDensity.toFixed(2);
         if (fogDensityDisplay) fogDensityDisplay.textContent = `${info.fogDensity.toFixed(2)} (Auto)`;
     }
+
+    // Live update Aurora status display
+    const auroraState = getAuroraState();
+    updateAuroraHUDStatus(auroraState);
 });
 
 // Initial boot log

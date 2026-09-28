@@ -12,6 +12,7 @@ import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
 import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setFogTier } from './fog.js';
 import { initCampfire, updateCampfire } from './campfire.js';
 import { initWeatherFx, setWeatherCondition, getWeatherCondition, updateWeatherFx } from './weatherFx.js';
+import { initAurora, updateAurora, triggerShootingStar, setAuroraAutoMode, toggleAuroraForceVisible, setAuroraIntensity, getAuroraState } from './aurora.js';
 
 let renderPipeline = null;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -247,6 +248,9 @@ export async function initScene() {
     // ☀️ Initialize Celestial Sun & Moon Orbit
     initCelestial(scene);
 
+    // 🌌 Initialize Aurora Borealis & Shooting Star System
+    initAurora(scene);
+
     // ☁️ Initialize BSL Cloud System with CLOUD_REVEAL
     initClouds(scene);
 
@@ -442,6 +446,9 @@ export async function initScene() {
 
         // 🌧️ Update Dynamic Minecraft Weather FX (Precipitation, Splashes, Lightning, Overcast)
         updateWeatherFx(delta, camera, sceneRef ? sceneRef.background : null, sunLightRef, ambientLightRef);
+
+        // 🌌 Update Dynamic Aurora Borealis & Shooting Stars (Night & Weather modulation)
+        updateAurora(delta, currentSimulatedHour, getWeatherCondition());
 
         controls.update();
         if (currentShaderMode === 'bloom' && renderPipeline) {
@@ -1019,7 +1026,19 @@ if (typeof window !== 'undefined') {
     window.getShaderMode = getShaderMode;
 }
 
-export { setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setWeatherCondition, getWeatherCondition };
+export { 
+    setManualFogDensity, 
+    getManualFogDensity, 
+    clearManualFogDensity, 
+    getFogParameters, 
+    setWeatherCondition, 
+    getWeatherCondition,
+    triggerShootingStar,
+    setAuroraAutoMode,
+    toggleAuroraForceVisible,
+    setAuroraIntensity,
+    getAuroraState
+};
 
 
 

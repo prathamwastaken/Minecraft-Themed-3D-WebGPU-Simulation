@@ -94,6 +94,18 @@
       <span class="time-slider-label">1.00</span>
     </div>
 
+    <!-- 🌌 Dynamic Aurora Borealis & Shooting Stars -->
+    <div class="aurora-hud-header" id="aurora-hud-header">
+      <span class="hud-subtitle">🌌 Aurora:</span>
+      <span class="aurora-status-display" id="aurora-status-display">Auto (Night)</span>
+      <button class="time-btn-mini active" id="aurora-auto-btn" title="Auto Aurora on clear nights & snow">Auto</button>
+    </div>
+    <div class="aurora-controls-row">
+      <button class="time-btn time-btn-mini" id="aurora-toggle-btn" title="Toggle Aurora force visibility">✨ Toggle</button>
+      <input type="range" id="aurora-intensity-slider" min="0" max="1" step="0.05" value="0.85" class="time-slider aurora-slider" title="Aurora Glow Intensity" />
+      <button class="time-btn time-btn-mini" id="meteor-trigger-btn" title="Launch a shooting star streak!">💫 Meteor</button>
+    </div>
+
     <!-- 📋 Copy & Record Calibration Points -->
     <div class="hud-actions-row">
       <button class="time-btn hud-action-btn" id="btn-record-calibration" title="Record this point and copy all calibration points to clipboard">📋 Record Point</button>
