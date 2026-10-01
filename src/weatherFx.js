@@ -21,8 +21,63 @@ function loadPixelTexture(url) {
     return tex;
 }
 
+/**
+ * Procedural 16x16 crisp pixel-art Minecraft snowflake texture
+ * Creates sharp, chunky pixel diamonds and crosses with nearest filtering
+ */
+function createMinecraftSnowTexture() {
+    const width = 16;
+    const height = 16;
+    const data = new Uint8Array(width * height * 4);
+
+    function setPixel(x, y, r, g, b, a) {
+        if (x < 0 || x >= width || y < 0 || y >= height) return;
+        const idx = (y * width + x) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = a;
+    }
+
+    function fillRect(x0, y0, w, h, r, g, b, a) {
+        for (let y = y0; y < y0 + h; y++) {
+            for (let x = x0; x < x0 + w; x++) {
+                setPixel(x, y, r, g, b, a);
+            }
+        }
+    }
+
+    // Outer subtle cool accents (translucent ice crystals)
+    fillRect(4, 4, 2, 2, 215, 230, 255, 180);
+    fillRect(10, 4, 2, 2, 215, 230, 255, 180);
+    fillRect(4, 10, 2, 2, 215, 230, 255, 180);
+    fillRect(10, 10, 2, 2, 215, 230, 255, 180);
+
+    // Cardinal tips
+    fillRect(7, 1, 2, 2, 225, 238, 255, 220);
+    fillRect(7, 13, 2, 2, 225, 238, 255, 220);
+    fillRect(1, 7, 2, 2, 225, 238, 255, 220);
+    fillRect(13, 7, 2, 2, 225, 238, 255, 220);
+
+    // Cross bars
+    fillRect(7, 3, 2, 10, 242, 248, 255, 250);
+    fillRect(3, 7, 10, 2, 242, 248, 255, 250);
+
+    // Pure white solid core diamond
+    fillRect(6, 6, 4, 4, 255, 255, 255, 255);
+    fillRect(7, 5, 2, 6, 255, 255, 255, 255);
+    fillRect(5, 7, 6, 2, 255, 255, 255, 255);
+
+    const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+}
+
 const rainTexture = loadPixelTexture('/textures/weather/rain.png');
-const snowTexture = loadPixelTexture('/textures/weather/snow.png');
+const snowTexture = createMinecraftSnowTexture();
 const splashTextures = [
     loadPixelTexture('/textures/weather/splash_0.png'),
     loadPixelTexture('/textures/weather/splash_1.png'),
@@ -219,7 +274,7 @@ export function initWeatherFx(scene) {
     }
 
     // 3. ❄️ SNOW INSTANCED MESH
-    const snowGeom = createCrossQuadGeometry(0.18, 0.18);
+    const snowGeom = createCrossQuadGeometry(0.24, 0.24);
     const snowMat = new THREE.MeshBasicMaterial({
         map: snowTexture,
         color: 0xffffff,
@@ -237,12 +292,20 @@ export function initWeatherFx(scene) {
         const x = (Math.random() - 0.5) * BOX_WIDTH;
         const y = Math.random() * BOX_HEIGHT;
         const z = (Math.random() - 0.5) * BOX_DEPTH;
-        const speed = 2.2 + Math.random() * 2.2;
+        // Serene Minecraft float speed ~1.8 to 3.3 blocks/sec
+        const speed = 1.8 + Math.random() * 1.5;
         const phaseX = Math.random() * Math.PI * 2;
         const phaseZ = Math.random() * Math.PI * 2;
+        
+        // Multi-scale Minecraft snowflake variants (small, regular, chunky)
+        const scaleRand = Math.random();
+        const scale = scaleRand < 0.35 ? 0.75 : (scaleRand < 0.75 ? 1.05 : 1.40);
+        const swayFreq = 1.1 + Math.random() * 0.9;
+        const swayAmp = 0.35 + Math.random() * 0.35;
 
-        snowData.push({ x, y, z, speed, phaseX, phaseZ });
+        snowData.push({ x, y, z, speed, phaseX, phaseZ, scale, swayFreq, swayAmp });
         dummy.position.set(x, y, z);
+        dummy.scale.set(scale, scale, scale);
         dummy.updateMatrix();
         snowMesh.setMatrixAt(i, dummy.matrix);
     }
@@ -453,7 +516,7 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
         snowMesh.visible = isSnowActive;
 
         if (isSnowActive) {
-            snowMesh.material.opacity = 0.9 * snowIntensity;
+            snowMesh.material.opacity = (0.88 + Math.sin(performance.now() * 0.001 * 0.6) * 0.04) * snowIntensity;
             const dummy = new THREE.Object3D();
             const halfW = BOX_WIDTH / 2;
             const halfD = BOX_DEPTH / 2;
@@ -463,9 +526,9 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
                 const flake = snowData[i];
                 flake.y -= flake.speed * delta;
 
-                // Gentle sinusoidal drifting oscillation
-                const driftX = Math.sin(now * 1.8 + flake.phaseX) * 0.8 * delta;
-                const driftZ = Math.cos(now * 1.4 + flake.phaseZ) * 0.6 * delta;
+                // Gentle Minecraft drifting oscillation + subtle mountain breeze
+                const driftX = (Math.sin(now * flake.swayFreq + flake.phaseX) * flake.swayAmp + 0.22) * delta;
+                const driftZ = (Math.cos(now * (flake.swayFreq * 0.85) + flake.phaseZ) * (flake.swayAmp * 0.7) - 0.10) * delta;
                 flake.x += driftX;
                 flake.z += driftZ;
 
@@ -482,6 +545,7 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
                 if (flake.z > camPos.z + halfD) flake.z -= BOX_DEPTH;
 
                 dummy.position.set(flake.x, flake.y, flake.z);
+                dummy.scale.set(flake.scale, flake.scale, flake.scale);
                 dummy.updateMatrix();
                 snowMesh.setMatrixAt(i, dummy.matrix);
             }
@@ -576,3 +640,8 @@ export function updateWeatherFx(delta, camera, baseSkyColor, sunLight, ambientLi
     // 🔊 Modulate dynamic weather soundscape volumes
     updateAudioWeather(activeWeather, rainIntensity, stormIntensity, snowIntensity, cloudsIntensity);
 }
+
+export function getSnowIntensity() {
+    return snowIntensity;
+}
+

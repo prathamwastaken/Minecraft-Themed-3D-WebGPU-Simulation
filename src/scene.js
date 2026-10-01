@@ -1,5 +1,21 @@
 import * as THREE from 'three/webgpu';
-import { positionLocal, positionWorld, time, sin, cos, vec3, float, Fn, pass } from 'three/tsl';
+import {
+    positionLocal,
+    positionWorld,
+    normalWorld,
+    time,
+    sin,
+    cos,
+    vec3,
+    vec4,
+    float,
+    Fn,
+    pass,
+    uniform,
+    smoothstep,
+    mix,
+    texture
+} from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -11,11 +27,59 @@ import { initCelestial, setCelestialTargetAngle, setCelestialAngleImmediate, upd
 import { initClouds, updateCloudsAtmosphere, updateClouds } from './clouds.js';
 import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDensity, getManualFogDensity, clearManualFogDensity, getFogParameters, setFogTier } from './fog.js';
 import { initCampfire, updateCampfire } from './campfire.js';
-import { initWeatherFx, setWeatherCondition, getWeatherCondition, updateWeatherFx } from './weatherFx.js';
+import { initWeatherFx, setWeatherCondition, getWeatherCondition, getSnowIntensity, updateWeatherFx } from './weatherFx.js';
 import { initAurora, updateAurora, triggerShootingStar, setAuroraAutoMode, toggleAuroraForceVisible, setAuroraIntensity, getAuroraState } from './aurora.js';
 
 let renderPipeline = null;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
+
+// ❄️ Procedural Minecraft Snow Accumulation & Campfire Melt Shader Uniforms (TSL)
+const snowAccumulationUniform = uniform(float(0.0));
+const campfirePosUniform = uniform(new THREE.Vector3(2.0, 0.43, 0.43));
+const campfireMeltRadius = uniform(float(4.5));
+const snowPristineColor = vec3(0.96, 0.98, 1.0); // Pristine Minecraft snow tint
+let currentSnowAccumulation = 0.0;
+
+/**
+ * ❄️ TSL Procedural Leaf Surface Snow Blending Node
+ * ONLY the top surface of tree leaves gets covered in snow.
+ * Logs, wood, trunks, ground, stone, and cutouts remain 100% unaffected.
+ */
+const createSnowBlendedMaterial = (mat) => {
+    if (!mat) return;
+    const matName = (mat.name || '').toLowerCase();
+    
+    // Strict leaf-only filter: only apply snow to leaf canopy
+    if (!matName.includes('leaves') && !matName.includes('leaf')) {
+        return;
+    }
+
+    // Upward-facing normal factor: ONLY the top surface (+Y face) gets snow!
+    // Sides (normal.y = 0) and undersides (normal.y = -1) stay clean leaves
+    const upwardFactor = smoothstep(float(0.70), float(0.92), normalWorld.y);
+
+    // Campfire melting radius:
+    // Heat melts snow on leaves near the campfire (within 1.8 to 4.5 blocks)
+    const distToFire = positionWorld.xz.distance(campfirePosUniform.xz);
+    const meltFactor = smoothstep(float(1.8), campfireMeltRadius, distToFire);
+
+    // Final snow coverage for top face of leaves
+    const snowMask = upwardFactor.mul(meltFactor).mul(snowAccumulationUniform);
+
+    const snowLeafColor = vec3(0.97, 0.98, 1.0); // Crisp pure white Minecraft snow
+
+    if (mat.map) {
+        const texNode = texture(mat.map);
+        const blendedRgb = mix(texNode.rgb, snowLeafColor, snowMask);
+        mat.colorNode = vec4(blendedRgb, texNode.a);
+    } else if (mat.color) {
+        const col = mat.color;
+        const baseColor = vec3(col.r, col.g, col.b);
+        const blendedRgb = mix(baseColor, snowLeafColor, snowMask);
+        mat.colorNode = vec4(blendedRgb, float(mat.opacity !== undefined ? mat.opacity : 1.0));
+    }
+    mat.needsUpdate = true;
+};
 
 
 // 🌸 BSL-style Foliage & Cherry Blossom Waving Shader Node (Three Shading Language)
@@ -447,6 +511,17 @@ export async function initScene() {
         // 🌧️ Update Dynamic Minecraft Weather FX (Precipitation, Splashes, Lightning, Overcast)
         updateWeatherFx(delta, camera, sceneRef ? sceneRef.background : null, sunLightRef, ambientLightRef);
 
+        // ❄️ Procedural Snow Accumulation & Campfire Melt Loop
+        const snowIntensity = getSnowIntensity();
+        if (snowIntensity > 0.05) {
+            // Snow is actively falling: gradually blanket mountain and trees (~18-20s to full coat)
+            currentSnowAccumulation = Math.min(1.0, currentSnowAccumulation + delta * 0.055 * snowIntensity);
+        } else {
+            // Weather is clear/rain/etc: snow slowly melts away (~25s)
+            currentSnowAccumulation = Math.max(0.0, currentSnowAccumulation - delta * 0.038);
+        }
+        snowAccumulationUniform.value = currentSnowAccumulation;
+
         // 🌌 Update Dynamic Aurora Borealis & Shooting Stars (Night & Weather modulation)
         updateAurora(delta, currentSimulatedHour, getWeatherCondition());
 
@@ -712,6 +787,7 @@ function applyMinecraftMaterials(landscapeModel) {
                         mat.depthTest = true;
                         mat.side = THREE.DoubleSide;
                         mat.positionNode = positionLocal.add(bslWavyFoliage(positionWorld, float(1.0)));
+                        createSnowBlendedMaterial(mat);
                         mat.needsUpdate = true;
                     } else if (isOtherLeaves) {
                         // 🌲 Distant landscape tree leaves (static alpha-tested cutout, 0 CPU sort overhead)
@@ -721,23 +797,26 @@ function applyMinecraftMaterials(landscapeModel) {
                         mat.depthTest = true;
                         mat.side = THREE.FrontSide;
                         mat.positionNode = null;
+                        createSnowBlendedMaterial(mat);
                         mat.needsUpdate = true;
                     } else if (isCutoutPlant) {
-                        // 🌾 Static cutout foliage (cross-quad flowers, ferns, shrubs)
+                        // 🌾 Static cutout foliage (cross-quad flowers, ferns, shrubs) - unaffected by snow
                         mat.transparent = false;
                         mat.alphaTest = 0.5;
                         mat.depthWrite = true;
                         mat.depthTest = true;
                         mat.side = THREE.DoubleSide;
                         mat.positionNode = null;
+                        mat.colorNode = null;
                         mat.needsUpdate = true;
                     } else {
-                        // 🧱 Solid blocks (Grass Blocks, Logs, Stone, Wood, Dirt)
+                        // 🧱 Solid blocks (Logs, Wood, Trunks, Stone, Dirt, Planks) - authentic Minecraft textures, completely untouched by snow
                         mat.transparent = false;
                         mat.depthWrite = true;
                         mat.depthTest = true;
                         mat.side = THREE.FrontSide;
                         mat.positionNode = null;
+                        mat.colorNode = null;
                         mat.needsUpdate = true;
                     }
 
@@ -1009,6 +1088,16 @@ export function getShaderMode() {
     return currentShaderMode;
 }
 
+function setSnowAccumulation(val) {
+    currentSnowAccumulation = Math.max(0.0, Math.min(1.0, Number(val)));
+    snowAccumulationUniform.value = currentSnowAccumulation;
+    return currentSnowAccumulation;
+}
+
+function getSnowAccumulation() {
+    return currentSnowAccumulation;
+}
+
 // 🌐 Expose global developer helpers on window
 if (typeof window !== 'undefined') {
     window.getSun = getSunInfo;
@@ -1024,6 +1113,8 @@ if (typeof window !== 'undefined') {
     window.getWeather = getWeatherCondition;
     window.setShaderMode = setShaderMode;
     window.getShaderMode = getShaderMode;
+    window.setSnowAccumulation = setSnowAccumulation;
+    window.getSnowAccumulation = getSnowAccumulation;
 }
 
 export { 
@@ -1037,7 +1128,9 @@ export {
     setAuroraAutoMode,
     toggleAuroraForceVisible,
     setAuroraIntensity,
-    getAuroraState
+    getAuroraState,
+    setSnowAccumulation,
+    getSnowAccumulation
 };
 
 
