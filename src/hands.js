@@ -34,38 +34,36 @@ let swayTargetY = 0;
 let currentSwayX = 0;
 let currentSwayY = 0;
 
-// Minecraft Equip Swap State
+// Minecraft Equip State for Right Arm (holding 3D Torch)
+let rightArmLift = 0.0; // 0.0 = daytime (lowered/hidden), 1.0 = nighttime (raised/lit)
+let targetRightArmLift = 0.0;
 let currentEquipMode = 'day'; // 'day' | 'night'
-let targetEquipMode = 'day';
-let isEquipping = false;
-let equipProgress = 1.0;
-let equipDip = 0.0;
 let isGizmoActive = false;
 let manualEquipOverride = null; // null = auto day/night, 'day' | 'night' = manual lock
 
 // 📐 Calibrated Poses
-const POSE_DAY = {
-    clockPos: new THREE.Vector3(0.000, 0.050, -0.060),
-    clockRot: new THREE.Euler(2.997, -0.005, -3.124),
-    leftArmPos: new THREE.Vector3(-0.30, -0.04, 0.02),
-    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58),
-    rightArmPos: new THREE.Vector3(0.30, -0.04, 0.02),
-    rightArmRot: new THREE.Euler(-1.12, 0.32, -0.58),
-    torchVisible: false
-};
-
-const POSE_NIGHT = {
-    // Clock moved to left hand (off-hand) - calibrated by user
+// Left Arm & Clock: Always held up steadily in off-hand (calibrated by user)
+const POSE_LEFT_CLOCK = {
     clockPos: new THREE.Vector3(-0.352, 0.281, -0.122),
     clockRot: new THREE.Euler(3.132, -0.419, -3.110),
     leftArmPos: new THREE.Vector3(-0.30, -0.04, 0.02),
-    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58),
-    // Right arm holding lit 3D torch - calibrated by user
-    rightArmPos: new THREE.Vector3(0.28, -0.08, 0.04),
-    rightArmRot: new THREE.Euler(-1.18, 0.18, -0.22),
+    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58)
+};
+
+// Right Arm & 3D Torch UP (Dark / Night) - Calibrated by user
+const RIGHT_ARM_UP = {
+    pos: new THREE.Vector3(0.28, -0.08, 0.04),
+    rot: new THREE.Euler(-1.18, 0.18, -0.22),
     torchPos: new THREE.Vector3(0.336, 0.062, -0.102),
-    torchRot: new THREE.Euler(-0.023, -0.153, -0.106),
-    torchVisible: true
+    torchRot: new THREE.Euler(-0.023, -0.153, -0.106)
+};
+
+// Right Arm & 3D Torch DOWN (Bright / Day) - Lowered out of view below screen
+const RIGHT_ARM_DOWN = {
+    pos: new THREE.Vector3(0.32, -0.68, 0.06),
+    rot: new THREE.Euler(0.25, 0.12, -0.15),
+    torchPos: new THREE.Vector3(0.336, -0.55, -0.102),
+    torchRot: new THREE.Euler(0.20, -0.153, -0.106)
 };
 
 /**
@@ -251,9 +249,32 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
     torchHolderRef = torchSystemRef.torchHolder;
     armsGroup.add(torchHolderRef);
 
-    // Set initial pose (Night mode: Clock in left hand + 3D Torch in right hand)
-    applyPose(POSE_NIGHT);
-    currentEquipMode = 'night';
+    // Initialize left arm and clock (always held up in off-hand)
+    if (clockHolderRef) {
+        clockHolderRef.position.copy(POSE_LEFT_CLOCK.clockPos);
+        clockHolderRef.rotation.copy(POSE_LEFT_CLOCK.clockRot);
+        clockHolderRef.visible = true;
+    }
+    if (leftArmMesh) {
+        leftArmMesh.position.copy(POSE_LEFT_CLOCK.leftArmPos);
+        leftArmMesh.rotation.copy(POSE_LEFT_CLOCK.leftArmRot);
+        leftArmMesh.visible = true;
+    }
+
+    // Initialize right arm & torch (starts lowered down for daytime)
+    rightArmLift = 0.0;
+    targetRightArmLift = 0.0;
+    currentEquipMode = 'day';
+    if (rightArmMesh) {
+        rightArmMesh.position.copy(RIGHT_ARM_DOWN.pos);
+        rightArmMesh.rotation.copy(RIGHT_ARM_DOWN.rot);
+        rightArmMesh.visible = false;
+    }
+    if (torchHolderRef) {
+        torchHolderRef.position.copy(RIGHT_ARM_DOWN.torchPos);
+        torchHolderRef.rotation.copy(RIGHT_ARM_DOWN.torchRot);
+        torchHolderRef.visible = false;
+    }
 
     handsRoot.add(armsGroup);
 
@@ -268,7 +289,7 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
 
     previousCamRotation.copy(camera.rotation);
 
-    console.log('🧤 Steve First-Person Arms, Held Clock & 3D Torch Rig initialized successfully.');
+    console.log('🧤 Steve First-Person Arms Rig initialized (Day: Left arm clock | Night: Right arm 3D torch).');
     return {
         handsRoot,
         armsGroup,
@@ -282,35 +303,41 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
 }
 
 /**
- * Triggers the authentic Minecraft item equip dip/swap animation
+ * Sets equip mode ('day' = only left arm clock, 'night' = right arm 3D torch raises)
  * @param {'day' | 'night'} mode
  * @param {boolean} [immediate=false]
  */
 export function setEquipMode(mode, immediate = false) {
     if (mode !== 'day' && mode !== 'night') return;
+    currentEquipMode = mode;
+    targetRightArmLift = (mode === 'night') ? 1.0 : 0.0;
     if (immediate) {
-        currentEquipMode = mode;
-        targetEquipMode = mode;
-        isEquipping = false;
-        equipProgress = 1.0;
-        equipDip = 0.0;
-        applyPose(mode === 'night' ? POSE_NIGHT : POSE_DAY);
-        return;
+        rightArmLift = targetRightArmLift;
+        const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
+        const isRightActive = rightArmLift > 0.001;
+        if (rightArmMesh) {
+            rightArmMesh.visible = isRightActive;
+            rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
+            rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
+            rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
+            rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
+        }
+        if (torchHolderRef) {
+            torchHolderRef.visible = isRightActive;
+            torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
+            torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
+            torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
+            torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
+        }
     }
-
-    if (mode === currentEquipMode && !isEquipping) return;
-
-    targetEquipMode = mode;
-    isEquipping = true;
-    equipProgress = 0.0;
-    console.log(`🧤 Minecraft Item Equip: Swapping to [${mode.toUpperCase()}] mode...`);
+    console.log(`🧤 Right Arm Mode: [${mode.toUpperCase()}]`);
 }
 
 /**
- * Toggles between Day (2-handed clock) and Night (Clock + Torch)
+ * Toggles between Day (Left arm clock only) and Night (Clock + Right arm 3D torch)
  */
 export function toggleEquipMode() {
-    const nextMode = currentEquipMode === 'day' ? 'night' : 'day';
+    const nextMode = targetRightArmLift > 0.5 ? 'day' : 'night';
     manualEquipOverride = nextMode;
     setEquipMode(nextMode);
     return nextMode;
@@ -326,49 +353,58 @@ export function setGizmoActive(active) {
 }
 
 /**
- * Updates hands idle breathing, camera inertia sway, Minecraft equip swap dip, and torch animation
+ * Updates hands idle breathing, camera inertia sway, and right arm torch lift when dark
  */
 export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weather = 'clear') {
     if (!handsRoot || !handsRoot.visible || !armsGroup) return;
 
     idleTime += delta;
 
-    // 1. 🌅 Automatic Day/Night Equip Swap Trigger (if not manually overridden)
+    // 1. 🌅 Automatic Day/Night Right Arm Trigger (when dark: right arm goes up!)
     if (manualEquipOverride === null && !isGizmoActive) {
-        const isNightTime = (simulatedHour >= 18.2 || simulatedHour < 5.5);
-        const desiredMode = isNightTime ? 'night' : 'day';
-        if (desiredMode !== currentEquipMode && !isEquipping) {
-            setEquipMode(desiredMode);
+        const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'storm');
+        const desiredMode = isDark ? 'night' : 'day';
+        if (desiredMode !== currentEquipMode) {
+            currentEquipMode = desiredMode;
+            targetRightArmLift = isDark ? 1.0 : 0.0;
         }
     }
 
-    // 2. 🎬 Minecraft Equip Animation (Arms dip down out of view, swap items, and rise back up)
-    if (isEquipping) {
-        equipProgress += delta * 2.6; // Total duration ~0.38 seconds
-        if (equipProgress < 0.5) {
-            // Phase 1: Dip down below screen (ease-in)
-            const p = equipProgress / 0.5;
-            equipDip = Math.sin(p * (Math.PI / 2)) * 0.40;
+    // 2. 🎬 Smooth Right Arm Equip Animation (raises when dark, dips down when bright)
+    if (rightArmLift !== targetRightArmLift) {
+        const speed = 2.4; // Takes ~0.42 seconds to raise or lower
+        if (rightArmLift < targetRightArmLift) {
+            rightArmLift = Math.min(targetRightArmLift, rightArmLift + delta * speed);
         } else {
-            // Midpoint: Swap item configuration while hands are off-screen!
-            if (currentEquipMode !== targetEquipMode) {
-                currentEquipMode = targetEquipMode;
-                applyPose(currentEquipMode === 'night' ? POSE_NIGHT : POSE_DAY);
-            }
-            // Phase 2: Rise back up into view (ease-out)
-            const p = (equipProgress - 0.5) / 0.5;
-            equipDip = Math.cos(p * (Math.PI / 2)) * 0.40;
-        }
-
-        if (equipProgress >= 1.0) {
-            isEquipping = false;
-            equipProgress = 1.0;
-            equipDip = 0.0;
+            rightArmLift = Math.max(targetRightArmLift, rightArmLift - delta * speed);
         }
     }
 
-    // 3. 🕯️ Update Torch Flame & Flicker
-    updateTorch(delta, idleTime);
+    const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
+    const isRightActive = rightArmLift > 0.001;
+
+    if (rightArmMesh) {
+        rightArmMesh.visible = isRightActive;
+        if (isRightActive) {
+            rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
+            rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
+            rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
+            rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
+        }
+    }
+
+    if (torchHolderRef) {
+        torchHolderRef.visible = isRightActive;
+        if (isRightActive) {
+            torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
+            torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
+            torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
+            torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
+        }
+    }
+
+    // 3. 🕯️ Update Torch Flame & Flicker (scaled with lift amount)
+    updateTorch(delta, idleTime, t);
 
     // Pause breathing and inertia sway while developer is actively transforming/posing limbs with gizmo
     if (isGizmoActive) return;
@@ -392,9 +428,9 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
     swayTargetX *= 0.88;
     swayTargetY *= 0.88;
 
-    // Apply combined equip dip + breathing + inertial sway relative to base position (-0.004, -0.318, -0.548)
+    // Apply combined breathing + inertial sway relative to base position (-0.004, -0.318, -0.548)
     armsGroup.position.x = -0.004 + currentSwayX;
-    armsGroup.position.y = -0.318 - equipDip + breathY + currentSwayY;
+    armsGroup.position.y = -0.318 + breathY + currentSwayY;
     armsGroup.position.z = -0.548;
     armsGroup.rotation.x = breathRotX - currentSwayY * 0.5;
     armsGroup.rotation.z = breathRotZ - currentSwayX * 0.6;

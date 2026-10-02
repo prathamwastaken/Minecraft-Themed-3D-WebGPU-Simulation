@@ -127,12 +127,15 @@ export async function initTorchSystem(modelLoader) {
 /**
  * Updates torch flame flicker and smoke particles
  */
-export function updateTorch(delta, time) {
-    if (!torchHolder || !torchHolder.visible) return;
+export function updateTorch(delta, time, intensityMultiplier = 1.0) {
+    if (!torchHolder || !torchHolder.visible || intensityMultiplier <= 0.001) {
+        if (torchLight) torchLight.intensity = 0;
+        return;
+    }
 
     // Organic Minecraft fire flicker
     if (torchLight) {
-        const flicker = 0.95 + Math.sin(time * 15.0) * 0.08 + Math.cos(time * 26.0) * 0.06;
+        const flicker = (0.95 + Math.sin(time * 15.0) * 0.08 + Math.cos(time * 26.0) * 0.06) * intensityMultiplier;
         torchLight.intensity = flicker;
     }
 
