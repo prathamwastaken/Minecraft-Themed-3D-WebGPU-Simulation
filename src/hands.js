@@ -1,12 +1,20 @@
 import * as THREE from 'three/webgpu';
+import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './torch.js';
 
 /**
- * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock Rig
+ * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock / Torch Rig
  * 
  * Features:
  * - Pixel-accurate Minecraft Steve arm textures (cyan short-sleeve with cuff + tanned skin)
  * - Proportional 4x12x4 voxel arm geometry with nearest-neighbor texture filtering
- * - Dual-arm natural holding pose (supporting the clock like a Minecraft map/compass)
+ * - Dual-mode holding system:
+ *     * Day Mode: Two-handed central clock hold (calibrated by developer)
+ *     * Night Mode: Clock in Left Hand (Off-hand) + Lit Torch in Right Hand (Main-hand)
+ * - Classic Minecraft item equip animation (arms dip down out of view, swap items, and rise back up)
+ * - 3 Selectable Torch options:
+ *     1. Code procedural voxel torch with custom pixel textures
+ *     2. Code torch with authentic Minecraft texture extracted from game files (torch_on.png)
+ *     3. 3D GLTF Model loaded from /3D models/torch/scene.gltf
  * - Organic idle breathing bob and smooth camera-look inertial sway
  */
 
@@ -15,6 +23,8 @@ let armsGroup = null;
 let clockHolderRef = null;
 let leftArmMesh = null;
 let rightArmMesh = null;
+let torchHolderRef = null;
+let torchSystemRef = null;
 
 // Idle animation & sway tracking state
 let idleTime = 0;
@@ -23,6 +33,40 @@ let swayTargetX = 0;
 let swayTargetY = 0;
 let currentSwayX = 0;
 let currentSwayY = 0;
+
+// Minecraft Equip Swap State
+let currentEquipMode = 'day'; // 'day' | 'night'
+let targetEquipMode = 'day';
+let isEquipping = false;
+let equipProgress = 1.0;
+let equipDip = 0.0;
+let isGizmoActive = false;
+let manualEquipOverride = null; // null = auto day/night, 'day' | 'night' = manual lock
+
+// 📐 Calibrated Poses
+const POSE_DAY = {
+    clockPos: new THREE.Vector3(0.000, 0.050, -0.060),
+    clockRot: new THREE.Euler(2.997, -0.005, -3.124),
+    leftArmPos: new THREE.Vector3(-0.30, -0.04, 0.02),
+    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58),
+    rightArmPos: new THREE.Vector3(0.30, -0.04, 0.02),
+    rightArmRot: new THREE.Euler(-1.12, 0.32, -0.58),
+    torchVisible: false
+};
+
+const POSE_NIGHT = {
+    // Clock moved to left hand (off-hand) - calibrated by user
+    clockPos: new THREE.Vector3(-0.352, 0.281, -0.122),
+    clockRot: new THREE.Euler(3.132, -0.419, -3.110),
+    leftArmPos: new THREE.Vector3(-0.30, -0.04, 0.02),
+    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58),
+    // Right arm holding lit 3D torch - calibrated by user
+    rightArmPos: new THREE.Vector3(0.28, -0.08, 0.04),
+    rightArmRot: new THREE.Euler(-1.18, 0.18, -0.22),
+    torchPos: new THREE.Vector3(0.336, 0.062, -0.102),
+    torchRot: new THREE.Euler(-0.023, -0.153, -0.106),
+    torchVisible: true
+};
 
 /**
  * Generates a crisp 4x12 pixel canvas texture for Steve's arm sides:
@@ -35,7 +79,6 @@ function createArmSideTexture() {
     canvas.height = 12;
     const ctx = canvas.getContext('2d');
 
-    // Ordered from shoulder/base (Y=0) to hand/wrist (Y=11)
     const pixels = [
         // Sleeve (Rows 0 - 3) - base near player body
         ['#009ca0', '#00a8aa', '#009ea0', '#009294'],
@@ -43,19 +86,17 @@ function createArmSideTexture() {
         ['#008284', '#009294', '#008a8c', '#007e80'],
         ['#006a6c', '#007678', '#006e70', '#006062'], // Sleeve cuff hem border
 
-        // Forearm & Hand Skin (Rows 4 - 11) - reaching toward clock
-        ['#b27845', '#c68c53', '#bd824d', '#aa6e3b'], // Forearm below sleeve
+        // Forearm & Hand Skin (Rows 4 - 11) - reaching toward hand
+        ['#b27845', '#c68c53', '#bd824d', '#aa6e3b'],
         ['#c68c53', '#d2985d', '#c68c53', '#b87e49'],
         ['#bd814a', '#c68c53', '#c68c53', '#af733f'],
         ['#c68c53', '#d59a60', '#c68c53', '#b87e49'],
         ['#b27845', '#c68c53', '#bd814a', '#a86a37'],
         ['#c68c53', '#c68c53', '#d2985d', '#b87e49'],
         ['#a86a37', '#b87e49', '#b27845', '#9b5f2e'], // Knuckle crease
-        ['#c68c53', '#d2985d', '#c68c53', '#aa6e3b']  // Hand edge holding clock
+        ['#c68c53', '#d2985d', '#c68c53', '#aa6e3b']  // Hand edge
     ];
 
-    // Note: In Three.js default BoxGeometry, UV Y=0 maps to the -Y end and UV Y=1 maps to the +Y end.
-    // In Canvas coordinates, y=0 is top. If flipY=false, canvas y=0 maps to UV Y=0 (-Y end).
     for (let y = 0; y < 12; y++) {
         for (let x = 0; x < 4; x++) {
             ctx.fillStyle = pixels[y][x];
@@ -67,15 +108,11 @@ function createArmSideTexture() {
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
-    tex.flipY = false; // Ensures row 0 (sleeve) is at -Y (torso) and row 11 (hand) is at +Y (clock)!
+    tex.flipY = false;
     tex.needsUpdate = true;
     return tex;
 }
 
-/**
- * Generates a 4x4 pixel canvas texture for the sleeve base (-Y end):
- * Solid teal sleeve interior
- */
 function createArmSleeveBaseTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 4;
@@ -104,10 +141,6 @@ function createArmSleeveBaseTexture() {
     return tex;
 }
 
-/**
- * Generates a 4x4 pixel canvas texture for the hand end (+Y end):
- * Tanned skin tones
- */
 function createArmHandTipTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 4;
@@ -136,70 +169,66 @@ function createArmHandTipTexture() {
     return tex;
 }
 
-/**
- * Creates Steve's textured arm mesh with authentic proportions (4x12x4 voxel scale)
- */
 function createSteveArm() {
-    // 4 x 12 x 4 Minecraft voxel proportions (0.16 x 0.48 x 0.16)
     const armGeom = new THREE.BoxGeometry(0.16, 0.48, 0.16);
 
     const sideTex = createArmSideTexture();
     const sleeveTex = createArmSleeveBaseTexture();
     const handTex = createArmHandTipTexture();
 
-    const sideMat = new THREE.MeshStandardMaterial({
-        map: sideTex,
-        roughness: 0.85,
-        metalness: 0.05
-    });
-    const handTipMat = new THREE.MeshStandardMaterial({
-        map: handTex,
-        roughness: 0.85,
-        metalness: 0.05
-    });
-    const sleeveBaseMat = new THREE.MeshStandardMaterial({
-        map: sleeveTex,
-        roughness: 0.85,
-        metalness: 0.05
-    });
+    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.85, metalness: 0.05 });
+    const handTipMat = new THREE.MeshStandardMaterial({ map: handTex, roughness: 0.85, metalness: 0.05 });
+    const sleeveBaseMat = new THREE.MeshStandardMaterial({ map: sleeveTex, roughness: 0.85, metalness: 0.05 });
 
-    // Three.js BoxGeometry material array: [+X, -X, +Y (Hand), -Y (Sleeve), +Z, -Z]
     const materials = [sideMat, sideMat, handTipMat, sleeveBaseMat, sideMat, sideMat];
-    const armMesh = new THREE.Mesh(armGeom, materials);
-    return armMesh;
+    return new THREE.Mesh(armGeom, materials);
 }
 
 /**
- * Initializes Steve's First-Person Arms & Held Clock Rig
- * @param {THREE.Camera} camera - Player's first-person camera
- * @param {THREE.Scene} scene - Active 3D scene
- * @param {THREE.Object3D} clockModel - Loaded Minecraft clock 3D model
+ * Applies a pose immediately
  */
-export function initFirstPersonHands(camera, scene, clockModel) {
+function applyPose(pose) {
+    if (clockHolderRef && pose.clockPos && pose.clockRot) {
+        clockHolderRef.position.copy(pose.clockPos);
+        clockHolderRef.rotation.copy(pose.clockRot);
+    }
+    if (leftArmMesh && pose.leftArmPos && pose.leftArmRot) {
+        leftArmMesh.position.copy(pose.leftArmPos);
+        leftArmMesh.rotation.copy(pose.leftArmRot);
+    }
+    if (rightArmMesh && pose.rightArmPos && pose.rightArmRot) {
+        rightArmMesh.position.copy(pose.rightArmPos);
+        rightArmMesh.rotation.copy(pose.rightArmRot);
+    }
+    if (torchHolderRef) {
+        torchHolderRef.visible = Boolean(pose.torchVisible);
+        if (pose.torchPos) torchHolderRef.position.copy(pose.torchPos);
+        if (pose.torchRot) torchHolderRef.rotation.copy(pose.torchRot);
+    }
+}
+
+/**
+ * Initializes Steve's First-Person Arms, Held Clock, and Torch System
+ */
+export async function initFirstPersonHands(camera, scene, clockModel, modelLoader) {
     handsRoot = new THREE.Group();
     handsRoot.name = 'FirstPersonHandsRoot';
 
     armsGroup = new THREE.Group();
     armsGroup.name = 'ArmsGroup';
-    // Pivot/Origin calibrated by developer
+    // Pivot calibrated by developer
     armsGroup.position.set(-0.004, -0.318, -0.548);
     armsGroup.rotation.set(0.000, 0.000, 0.000);
     armsGroup.scale.set(1.000, 1.000, 1.000);
 
-    // 🧤 Left Arm (Off-Hand / Supporting)
+    // 🧤 Left Arm (Off-Hand)
     leftArmMesh = createSteveArm();
     leftArmMesh.name = 'SteveLeftArm';
-    // Positioned relative to ArmsGroup pivot (camera space: -0.30, -0.34, -0.58)
-    leftArmMesh.position.set(-0.30, -0.04, 0.02);
-    leftArmMesh.rotation.set(-1.12, -0.32, 0.58);
     armsGroup.add(leftArmMesh);
 
-    // 🧤 Right Arm (Main-Hand / Primary)
+    // 🧤 Right Arm (Main-Hand)
     rightArmMesh = createSteveArm();
     rightArmMesh.name = 'SteveRightArm';
-    // Positioned relative to ArmsGroup pivot (camera space: 0.30, -0.34, -0.58)
-    rightArmMesh.position.set(0.30, -0.04, 0.02);
-    rightArmMesh.rotation.set(-1.12, 0.32, -0.58);
     armsGroup.add(rightArmMesh);
 
     // ⏰ Held 3D Clock Holder
@@ -207,52 +236,89 @@ export function initFirstPersonHands(camera, scene, clockModel) {
         clockHolderRef = new THREE.Group();
         clockHolderRef.name = 'HeldClockHolder';
 
-        // Center clock model at origin of holder
         const box = new THREE.Box3().setFromObject(clockModel);
         const center = box.getCenter(new THREE.Vector3());
         clockModel.position.sub(center);
 
         clockHolderRef.add(clockModel);
-
-        // Positioned relative to ArmsGroup pivot (camera space: 0.000, -0.250, -0.660)
-        clockHolderRef.position.set(0.000, 0.050, -0.060);
-        clockHolderRef.rotation.set(2.997, -0.005, -3.124);
         clockHolderRef.scale.set(0.400, 0.400, 0.400);
 
         armsGroup.add(clockHolderRef);
     }
 
+    // 🕯️ Initialize Unified Torch System (3 Modes)
+    torchSystemRef = await initTorchSystem(modelLoader);
+    torchHolderRef = torchSystemRef.torchHolder;
+    armsGroup.add(torchHolderRef);
+
+    // Set initial pose (Night mode: Clock in left hand + 3D Torch in right hand)
+    applyPose(POSE_NIGHT);
+    currentEquipMode = 'night';
+
     handsRoot.add(armsGroup);
 
-    // Attach hands directly to camera so they remain in first-person viewport
+    // Attach hands directly to camera
     camera.add(handsRoot);
     if (!scene.children.includes(camera)) {
         scene.add(camera);
     }
 
-    // Default rest position of hands relative to camera
     handsRoot.position.set(0, 0, 0);
     handsRoot.visible = true;
 
-    // Track camera rotation for inertial sway
     previousCamRotation.copy(camera.rotation);
 
-    console.log('🧤 Steve First-Person Arms & Held Clock Rig initialized successfully.');
+    console.log('🧤 Steve First-Person Arms, Held Clock & 3D Torch Rig initialized successfully.');
     return {
         handsRoot,
         armsGroup,
         clockHolder: clockHolderRef,
         leftArm: leftArmMesh,
-        rightArm: rightArmMesh
+        rightArm: rightArmMesh,
+        torchHolder: torchHolderRef,
+        setEquipMode,
+        toggleEquipMode
     };
 }
 
-let isGizmoActive = false;
+/**
+ * Triggers the authentic Minecraft item equip dip/swap animation
+ * @param {'day' | 'night'} mode
+ * @param {boolean} [immediate=false]
+ */
+export function setEquipMode(mode, immediate = false) {
+    if (mode !== 'day' && mode !== 'night') return;
+    if (immediate) {
+        currentEquipMode = mode;
+        targetEquipMode = mode;
+        isEquipping = false;
+        equipProgress = 1.0;
+        equipDip = 0.0;
+        applyPose(mode === 'night' ? POSE_NIGHT : POSE_DAY);
+        return;
+    }
+
+    if (mode === currentEquipMode && !isEquipping) return;
+
+    targetEquipMode = mode;
+    isEquipping = true;
+    equipProgress = 0.0;
+    console.log(`🧤 Minecraft Item Equip: Swapping to [${mode.toUpperCase()}] mode...`);
+}
+
+/**
+ * Toggles between Day (2-handed clock) and Night (Clock + Torch)
+ */
+export function toggleEquipMode() {
+    const nextMode = currentEquipMode === 'day' ? 'night' : 'day';
+    manualEquipOverride = nextMode;
+    setEquipMode(nextMode);
+    return nextMode;
+}
 
 export function setGizmoActive(active) {
     isGizmoActive = Boolean(active);
     if (isGizmoActive && armsGroup) {
-        // Reset arms group to calibrated rest position while gizmo is attached
         armsGroup.position.set(-0.004, -0.318, -0.548);
         armsGroup.rotation.set(0.000, 0.000, 0.000);
         armsGroup.scale.set(1.000, 1.000, 1.000);
@@ -260,64 +326,86 @@ export function setGizmoActive(active) {
 }
 
 /**
- * Updates hands idle breathing & camera movement inertial sway
- * @param {number} delta - Frame delta in seconds
- * @param {THREE.Camera} camera - Camera
+ * Updates hands idle breathing, camera inertia sway, Minecraft equip swap dip, and torch animation
  */
-export function updateFirstPersonHands(delta, camera) {
+export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weather = 'clear') {
     if (!handsRoot || !handsRoot.visible || !armsGroup) return;
+
+    idleTime += delta;
+
+    // 1. 🌅 Automatic Day/Night Equip Swap Trigger (if not manually overridden)
+    if (manualEquipOverride === null && !isGizmoActive) {
+        const isNightTime = (simulatedHour >= 18.2 || simulatedHour < 5.5);
+        const desiredMode = isNightTime ? 'night' : 'day';
+        if (desiredMode !== currentEquipMode && !isEquipping) {
+            setEquipMode(desiredMode);
+        }
+    }
+
+    // 2. 🎬 Minecraft Equip Animation (Arms dip down out of view, swap items, and rise back up)
+    if (isEquipping) {
+        equipProgress += delta * 2.6; // Total duration ~0.38 seconds
+        if (equipProgress < 0.5) {
+            // Phase 1: Dip down below screen (ease-in)
+            const p = equipProgress / 0.5;
+            equipDip = Math.sin(p * (Math.PI / 2)) * 0.40;
+        } else {
+            // Midpoint: Swap item configuration while hands are off-screen!
+            if (currentEquipMode !== targetEquipMode) {
+                currentEquipMode = targetEquipMode;
+                applyPose(currentEquipMode === 'night' ? POSE_NIGHT : POSE_DAY);
+            }
+            // Phase 2: Rise back up into view (ease-out)
+            const p = (equipProgress - 0.5) / 0.5;
+            equipDip = Math.cos(p * (Math.PI / 2)) * 0.40;
+        }
+
+        if (equipProgress >= 1.0) {
+            isEquipping = false;
+            equipProgress = 1.0;
+            equipDip = 0.0;
+        }
+    }
+
+    // 3. 🕯️ Update Torch Flame & Flicker
+    updateTorch(delta, idleTime);
 
     // Pause breathing and inertia sway while developer is actively transforming/posing limbs with gizmo
     if (isGizmoActive) return;
 
-    idleTime += delta;
-
-    // 1. 🫁 Organic Breathing Bobbing
-    // Gentle rhythmic rise and fall (~16 breaths/min)
+    // 4. 🫁 Organic Breathing Bobbing
     const breathY = Math.sin(idleTime * 1.6) * 0.006;
     const breathRotX = Math.sin(idleTime * 1.6) * 0.008;
     const breathRotZ = Math.cos(idleTime * 0.8) * 0.004;
 
-    // 2. 🌀 Camera Inertial Sway
-    // Hands lag slightly behind mouse/camera look turns, giving tactile physical weight
+    // 5. 🌀 Camera Inertial Sway
     if (camera) {
         const deltaYaw = camera.rotation.y - previousCamRotation.y;
         const deltaPitch = camera.rotation.x - previousCamRotation.x;
-
-        // Target sway opposes camera movement
         swayTargetX = THREE.MathUtils.clamp(-deltaYaw * 0.45, -0.05, 0.05);
         swayTargetY = THREE.MathUtils.clamp(deltaPitch * 0.35, -0.04, 0.04);
-
         previousCamRotation.copy(camera.rotation);
     }
 
-    // Smooth exponential decay towards rest
     currentSwayX += (swayTargetX - currentSwayX) * Math.min(1.0, delta * 12.0);
     currentSwayY += (swayTargetY - currentSwayY) * Math.min(1.0, delta * 12.0);
     swayTargetX *= 0.88;
     swayTargetY *= 0.88;
 
-    // Apply combined breathing + inertial sway relative to base position (-0.004, -0.318, -0.548)
+    // Apply combined equip dip + breathing + inertial sway relative to base position (-0.004, -0.318, -0.548)
     armsGroup.position.x = -0.004 + currentSwayX;
-    armsGroup.position.y = -0.318 + breathY + currentSwayY;
+    armsGroup.position.y = -0.318 - equipDip + breathY + currentSwayY;
     armsGroup.position.z = -0.548;
     armsGroup.rotation.x = breathRotX - currentSwayY * 0.5;
     armsGroup.rotation.z = breathRotZ - currentSwayX * 0.6;
 }
 
-/**
- * Toggles visibility of first-person hands
- * @param {boolean} [visible]
- */
 export function setHandsVisible(visible) {
     if (handsRoot) {
         handsRoot.visible = visible !== undefined ? Boolean(visible) : !handsRoot.visible;
     }
 }
 
-/**
- * Adjusts holding position of the hands & clock (useful for fine-tuning)
- */
 export function setHandsOffset(x, y, z, rotX, rotY, rotZ) {
     if (!armsGroup) return;
     if (x !== undefined) armsGroup.position.x = x;
@@ -328,16 +416,16 @@ export function setHandsOffset(x, y, z, rotX, rotY, rotZ) {
     if (rotZ !== undefined) armsGroup.rotation.z = rotZ;
 }
 
-/**
- * Returns current hands group reference
- */
 export function getHandsGroup() {
     return armsGroup;
 }
 
-/**
- * Returns clock holder reference
- */
 export function getHeldClockHolder() {
     return clockHolderRef;
 }
+
+export function getTorchHolderRef() {
+    return torchHolderRef;
+}
+
+export { getTorchHolder, getTorchLight };

@@ -29,7 +29,18 @@ import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDens
 import { initCampfire, updateCampfire } from './campfire.js';
 import { initWeatherFx, setWeatherCondition, getWeatherCondition, getSnowIntensity, updateWeatherFx } from './weatherFx.js';
 import { initAurora, updateAurora, triggerShootingStar, setAuroraAutoMode, toggleAuroraForceVisible, setAuroraIntensity, getAuroraState } from './aurora.js';
-import { initFirstPersonHands, updateFirstPersonHands, setHandsVisible, setHandsOffset, getHandsGroup, getHeldClockHolder, setGizmoActive } from './hands.js';
+import { 
+    initFirstPersonHands, 
+    updateFirstPersonHands, 
+    setHandsVisible, 
+    setHandsOffset, 
+    getHandsGroup, 
+    getHeldClockHolder, 
+    getTorchHolderRef,
+    setGizmoActive,
+    setEquipMode,
+    toggleEquipMode
+} from './hands.js';
 
 let renderPipeline = null;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -499,8 +510,8 @@ export async function initScene() {
         // 🌌 Update Dynamic Aurora Borealis & Shooting Stars (Night & Weather modulation)
         updateAurora(delta, currentSimulatedHour, getWeatherCondition());
 
-        // 🧤 Update Steve's First-Person Hands & Held Clock (Breathing bob + camera look sway)
-        updateFirstPersonHands(delta, camera);
+        // 🧤 Update Steve's First-Person Hands & Held Clock + Torch Equip System
+        updateFirstPersonHands(delta, camera, currentSimulatedHour, getWeatherCondition());
 
         controls.update();
         if (currentShaderMode === 'bloom' && renderPipeline) {
@@ -569,85 +580,256 @@ export async function initScene() {
         console.log(`minute hand is found`, minuteHand);
         console.log(`hour hand is found`, hourHand);
 
-        // 🧤 Initialize Steve's authentic first-person arms holding the clock
-        const handsRig = initFirstPersonHands(camera, scene, clockModel);
+        // 🧤 Initialize Steve's authentic first-person arms holding the clock & torch system
+        const handsRig = await initFirstPersonHands(camera, scene, clockModel, ModelLoaderRef);
 
-        const transformGizmo = new TransformControls(camera, renderer.domElement);
-        scene.add(transformGizmo.getHelper ? transformGizmo.getHelper() : transformGizmo);
+        // 🎯 Dual Transform Gizmos: One for Clock, One for 3D Torch!
+        const clockGizmo = new TransformControls(camera, renderer.domElement);
+        const torchGizmo = new TransformControls(camera, renderer.domElement);
 
-        transformGizmo.addEventListener('dragging-changed', (e) => {
+        scene.add(clockGizmo.getHelper ? clockGizmo.getHelper() : clockGizmo);
+        scene.add(torchGizmo.getHelper ? torchGizmo.getHelper() : torchGizmo);
+
+        if (handsRig.clockHolder) {
+            clockGizmo.attach(handsRig.clockHolder);
+            clockGizmo.setMode('translate');
+        }
+        if (handsRig.torchHolder) {
+            torchGizmo.attach(handsRig.torchHolder);
+            torchGizmo.setMode('translate');
+        }
+        setGizmoActive(true);
+
+        // Prevent dragging conflicts between the two gizmos & OrbitControls
+        clockGizmo.addEventListener('dragging-changed', (e) => {
             controls.enabled = !e.value;
+            torchGizmo.enabled = !e.value;
         });
+
+        torchGizmo.addEventListener('dragging-changed', (e) => {
+            controls.enabled = !e.value;
+            clockGizmo.enabled = !e.value;
+        });
+
+        const formatTransform = (name, obj) => {
+            if (!obj) return '';
+            return `🎯 TRANSFORM [${name}]:\n` +
+                `pos: (${obj.position.x.toFixed(3)}, ${obj.position.y.toFixed(3)}, ${obj.position.z.toFixed(3)})\n` +
+                `rot: (${obj.rotation.x.toFixed(3)}, ${obj.rotation.y.toFixed(3)}, ${obj.rotation.z.toFixed(3)})\n` +
+                `scale: (${obj.scale.x.toFixed(3)}, ${obj.scale.y.toFixed(3)}, ${obj.scale.z.toFixed(3)})`;
+        };
+
+        const updateHUD = () => {
+            if (handsRig.clockHolder) {
+                const el = document.getElementById('gizmo-clock-vals');
+                if (el) {
+                    el.innerText = `pos: (${handsRig.clockHolder.position.x.toFixed(3)}, ${handsRig.clockHolder.position.y.toFixed(3)}, ${handsRig.clockHolder.position.z.toFixed(3)}) | rot: (${handsRig.clockHolder.rotation.x.toFixed(3)}, ${handsRig.clockHolder.rotation.y.toFixed(3)}, ${handsRig.clockHolder.rotation.z.toFixed(3)})`;
+                }
+            }
+            if (handsRig.torchHolder) {
+                const el = document.getElementById('gizmo-torch-vals');
+                if (el) {
+                    el.innerText = `pos: (${handsRig.torchHolder.position.x.toFixed(3)}, ${handsRig.torchHolder.position.y.toFixed(3)}, ${handsRig.torchHolder.position.z.toFixed(3)}) | rot: (${handsRig.torchHolder.rotation.x.toFixed(3)}, ${handsRig.torchHolder.rotation.y.toFixed(3)}, ${handsRig.torchHolder.rotation.z.toFixed(3)})`;
+                }
+            }
+        };
+
+        clockGizmo.addEventListener('objectChange', () => {
+            console.log(formatTransform('HeldClockHolder', handsRig.clockHolder));
+            updateHUD();
+        });
+
+        torchGizmo.addEventListener('objectChange', () => {
+            console.log(formatTransform('TorchHolder', handsRig.torchHolder));
+            updateHUD();
+        });
+
+        // 🎨 Floating Minecraft-Style Calibration Toolbar
+        function createCalibrationHUD() {
+            if (document.getElementById('gizmo-calibration-panel')) return;
+
+            const panel = document.createElement('div');
+            panel.id = 'gizmo-calibration-panel';
+            panel.style.cssText = `
+                position: fixed;
+                bottom: 22px;
+                left: 50%;
+                transform: translateX(-50%);
+                z-index: 9999;
+                background: rgba(20, 18, 28, 0.94);
+                border: 2px solid #5a4838;
+                border-radius: 8px;
+                padding: 10px 18px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+                color: #e2e2e2;
+                font-family: 'Minecraft', monospace, sans-serif;
+                font-size: 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                backdrop-filter: blur(10px);
+                user-select: none;
+                min-width: 480px;
+            `;
+
+            panel.innerHTML = `
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 6px;">
+                    <span style="font-weight: bold; color: #ffaa00; font-size: 12px; letter-spacing: 0.5px;">🎯 GIZMO CALIBRATION (Clock & 3D Torch)</span>
+                    <div style="display: flex; gap: 6px;">
+                        <button id="btn-mode-trans" style="cursor: pointer; padding: 4px 10px; background: #2f855a; color: #fff; border: 1px solid #48bb78; border-radius: 4px; font-size: 10px; font-weight: bold;">✥ Move (T)</button>
+                        <button id="btn-mode-rot" style="cursor: pointer; padding: 4px 10px; background: #2d3748; color: #cbd5e0; border: 1px solid #4a5568; border-radius: 4px; font-size: 10px;">↻ Rotate (E)</button>
+                        <button id="btn-mode-scale" style="cursor: pointer; padding: 4px 10px; background: #2d3748; color: #cbd5e0; border: 1px solid #4a5568; border-radius: 4px; font-size: 10px;">⤢ Scale (S)</button>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div style="display: flex; flex-direction: column;">
+                        <span style="color: #ffd700; font-weight: bold;">⏰ Held Clock:</span>
+                        <span id="gizmo-clock-vals" style="color: #cbd5e0; font-family: monospace; font-size: 10px;">pos: (...) | rot: (...)</span>
+                    </div>
+                    <button id="btn-copy-clock" style="cursor: pointer; padding: 4px 12px; background: #744210; color: #feebc8; border: 1px solid #dd6b20; border-radius: 4px; font-size: 10px; font-weight: bold;">📋 Copy Clock</button>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div style="display: flex; flex-direction: column;">
+                        <span style="color: #f6ad55; font-weight: bold;">🕯️ 3D Torch:</span>
+                        <span id="gizmo-torch-vals" style="color: #cbd5e0; font-family: monospace; font-size: 10px;">pos: (...) | rot: (...)</span>
+                    </div>
+                    <button id="btn-copy-torch" style="cursor: pointer; padding: 4px 12px; background: #7b341e; color: #feebc8; border: 1px solid #ed8936; border-radius: 4px; font-size: 10px; font-weight: bold;">📋 Copy Torch</button>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12);">
+                    <div style="display: flex; gap: 6px;">
+                        <button id="btn-toggle-clock-gizmo" style="cursor: pointer; padding: 3px 8px; background: #2b6cb0; color: #fff; border: 1px solid #4299e1; border-radius: 3px; font-size: 10px;">[1] Clock</button>
+                        <button id="btn-toggle-torch-gizmo" style="cursor: pointer; padding: 3px 8px; background: #c53030; color: #fff; border: 1px solid #f56565; border-radius: 3px; font-size: 10px;">[2] Torch</button>
+                        <button id="btn-toggle-both-gizmo" style="cursor: pointer; padding: 3px 8px; background: #4a5568; color: #fff; border: 1px solid #718096; border-radius: 3px; font-size: 10px; font-weight: bold;">[3] Both</button>
+                    </div>
+                    <button id="btn-copy-both" style="cursor: pointer; padding: 4px 14px; background: #22543d; color: #9ae6b4; font-weight: bold; border: 1px solid #48bb78; border-radius: 4px; font-size: 11px;">📋 Copy Both</button>
+                </div>
+            `;
+
+            document.body.appendChild(panel);
+
+            const setMode = (mode) => {
+                clockGizmo.setMode(mode);
+                torchGizmo.setMode(mode);
+                document.getElementById('btn-mode-trans').style.background = mode === 'translate' ? '#2f855a' : '#2d3748';
+                document.getElementById('btn-mode-rot').style.background = mode === 'rotate' ? '#2f855a' : '#2d3748';
+                document.getElementById('btn-mode-scale').style.background = mode === 'scale' ? '#2f855a' : '#2d3748';
+            };
+
+            document.getElementById('btn-mode-trans').onclick = () => setMode('translate');
+            document.getElementById('btn-mode-rot').onclick = () => setMode('rotate');
+            document.getElementById('btn-mode-scale').onclick = () => setMode('scale');
+
+            document.getElementById('btn-copy-clock').onclick = () => {
+                const text = formatTransform('HeldClockHolder', handsRig.clockHolder);
+                navigator.clipboard.writeText(text);
+                console.log('%c📋 Copied Clock Transform:\n' + text, 'color:#ffd700;font-weight:bold;');
+            };
+
+            document.getElementById('btn-copy-torch').onclick = () => {
+                const text = formatTransform('TorchHolder', handsRig.torchHolder);
+                navigator.clipboard.writeText(text);
+                console.log('%c📋 Copied Torch Transform:\n' + text, 'color:#ff7733;font-weight:bold;');
+            };
+
+            document.getElementById('btn-copy-both').onclick = () => {
+                const text = formatTransform('HeldClockHolder', handsRig.clockHolder) + '\n\n' + formatTransform('TorchHolder', handsRig.torchHolder);
+                navigator.clipboard.writeText(text);
+                console.log('%c📋 Copied Both Transforms:\n' + text, 'color:#55ff55;font-weight:bold;');
+            };
+
+            document.getElementById('btn-toggle-clock-gizmo').onclick = () => {
+                clockGizmo.visible = true;
+                clockGizmo.enabled = true;
+                torchGizmo.visible = false;
+                torchGizmo.enabled = false;
+            };
+
+            document.getElementById('btn-toggle-torch-gizmo').onclick = () => {
+                clockGizmo.visible = false;
+                clockGizmo.enabled = false;
+                torchGizmo.visible = true;
+                torchGizmo.enabled = true;
+            };
+
+            document.getElementById('btn-toggle-both-gizmo').onclick = () => {
+                clockGizmo.visible = true;
+                clockGizmo.enabled = true;
+                torchGizmo.visible = true;
+                torchGizmo.enabled = true;
+            };
+
+            updateHUD();
+        }
+
+        createCalibrationHUD();
 
         window.addEventListener('keydown', (e) => {
             const key = e.key.toLowerCase();
             // Transform Mode hotkeys
-            if (key === 't') transformGizmo.setMode('translate');
-            if (key === 'e') transformGizmo.setMode('rotate');
-            if (key === 's') transformGizmo.setMode('scale');
+            if (key === 't') {
+                clockGizmo.setMode('translate');
+                torchGizmo.setMode('translate');
+                const btnT = document.getElementById('btn-mode-trans');
+                if (btnT) btnT.click();
+            }
+            if (key === 'e' || key === 'r') {
+                clockGizmo.setMode('rotate');
+                torchGizmo.setMode('rotate');
+                const btnR = document.getElementById('btn-mode-rot');
+                if (btnR) btnR.click();
+            }
+            if (key === 's') {
+                clockGizmo.setMode('scale');
+                torchGizmo.setMode('scale');
+                const btnS = document.getElementById('btn-mode-scale');
+                if (btnS) btnS.click();
+            }
 
             // Quick Limb Selection Hotkeys for Posing:
             if (key === '1') {
-                transformGizmo.attach(handsRig.leftArm);
+                clockGizmo.visible = true;
+                clockGizmo.enabled = true;
+                torchGizmo.visible = false;
+                torchGizmo.enabled = false;
                 setGizmoActive(true);
-                console.log('🎯 Gizmo attached to [SteveLeftArm]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+                console.log('🎯 Clock Gizmo active. (T=Move, E=Rotate, S=Scale)');
             } else if (key === '2') {
-                transformGizmo.attach(handsRig.rightArm);
+                clockGizmo.visible = false;
+                clockGizmo.enabled = false;
+                torchGizmo.visible = true;
+                torchGizmo.enabled = true;
                 setGizmoActive(true);
-                console.log('🎯 Gizmo attached to [SteveRightArm]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+                console.log('🎯 Torch Gizmo active. (T=Move, E=Rotate, S=Scale)');
             } else if (key === '3') {
-                transformGizmo.attach(handsRig.clockHolder);
+                clockGizmo.visible = true;
+                clockGizmo.enabled = true;
+                torchGizmo.visible = true;
+                torchGizmo.enabled = true;
                 setGizmoActive(true);
-                console.log('🎯 Gizmo attached to [HeldClockHolder]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+                console.log('🎯 Both Clock & Torch Gizmos active.');
             } else if (key === '4') {
-                transformGizmo.attach(handsRig.armsGroup);
+                clockGizmo.attach(handsRig.armsGroup);
+                clockGizmo.visible = true;
+                clockGizmo.enabled = true;
+                torchGizmo.visible = false;
+                torchGizmo.enabled = false;
                 setGizmoActive(true);
-                console.log('🎯 Gizmo attached to [ArmsGroup]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+                console.log('🎯 Gizmo attached to [ArmsGroup].');
+            } else if (key === '6') {
+                const newPose = toggleEquipMode();
+                console.log(`🧤 Toggled Equip Pose to [${newPose.toUpperCase()}]`);
+                setTimeout(updateHUD, 400);
             } else if (key === '0' || key === 'escape') {
-                transformGizmo.detach();
+                clockGizmo.visible = false;
+                clockGizmo.enabled = false;
+                torchGizmo.visible = false;
+                torchGizmo.enabled = false;
                 setGizmoActive(false);
-                console.log('🎯 Gizmo detached. Idle breathing sway resumed.');
-            } else if (key === 'h') {
-                if (transformGizmo.object) {
-                    transformGizmo.detach();
-                    setGizmoActive(false);
-                    console.log('🎯 Gizmo detached.');
-                } else {
-                    transformGizmo.attach(handsRig.leftArm);
-                    setGizmoActive(true);
-                    console.log('🎯 Gizmo attached to [SteveLeftArm].');
-                }
-            } else if (key === 'g') {
-                if (transformGizmo.object === petalsGroup) {
-                    transformGizmo.detach();
-                    setGizmoActive(false);
-                } else {
-                    transformGizmo.attach(petalsGroup);
-                    setGizmoActive(true);
-                }
+                const hud = document.getElementById('gizmo-calibration-panel');
+                if (hud) hud.style.display = hud.style.display === 'none' ? 'flex' : 'none';
+                console.log('🎯 Gizmos toggled/detached. Idle breathing sway resumed.');
             }
         });
-
-        transformGizmo.addEventListener('objectChange', () => {
-            const target = transformGizmo.object;
-            if (target) {
-                console.log(
-                    `\n🎯 TRANSFORM [${target.name || 'Object'}]:\n` +
-                    `pos: (${target.position.x.toFixed(3)}, ${target.position.y.toFixed(3)}, ${target.position.z.toFixed(3)})\n` +
-                    `rot: (${target.rotation.x.toFixed(3)}, ${target.rotation.y.toFixed(3)}, ${target.rotation.z.toFixed(3)})\n` +
-                    `scale: (${target.scale.x.toFixed(3)}, ${target.scale.y.toFixed(3)}, ${target.scale.z.toFixed(3)})\n`
-                );
-            }
-        });
-
-        // 🎯 Attached to arms (SteveLeftArm) by default as requested!
-        if (handsRig && handsRig.leftArm) {
-            transformGizmo.attach(handsRig.leftArm);
-            transformGizmo.setMode('rotate'); // Arms posing typically begins with rotation
-            setGizmoActive(true);
-            console.log('🎯 Transform Gizmo attached to [SteveLeftArm] in Rotate mode.');
-            console.log('🎮 Posing Keys: [1] Left Arm, [2] Right Arm, [3] Clock, [4] Arms Group | [T] Move, [E] Rotate, [S] Scale, [0] Detach');
-        }
 
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
@@ -1105,6 +1287,9 @@ if (typeof window !== 'undefined') {
     window.setHandsOffset = setHandsOffset;
     window.getHandsGroup = getHandsGroup;
     window.getHeldClockHolder = getHeldClockHolder;
+    window.getTorchHolderRef = getTorchHolderRef;
+    window.setEquipMode = setEquipMode;
+    window.toggleEquipMode = toggleEquipMode;
 }
 
 export { 
@@ -1124,7 +1309,10 @@ export {
     setHandsVisible,
     setHandsOffset,
     getHandsGroup,
-    getHeldClockHolder
+    getHeldClockHolder,
+    getTorchHolderRef,
+    setEquipMode,
+    toggleEquipMode
 };
 
 
