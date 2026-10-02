@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./src/style.css" />
   <script type="module" src="./src/main.js"></script>
 
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 
   <title>Weather</title>
 </head>
@@ -16,7 +16,20 @@
 
 
   <canvas id="webGPU-canvas"></canvas>
+  <div id="css3d-container" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"></div>
   <div id="bloom-vignette-overlay" class="bloom-vignette-overlay"></div>
+
+  <!-- 🛠️ HTML Book Calibrator -->
+  <div id="book-debug-panel" style="position: absolute; bottom: 10px; left: 10px; z-index: 10000; background: rgba(0,0,0,0.8); color: white; padding: 15px; border-radius: 8px; font-family: sans-serif; display: none;">
+      <h3 style="margin: 0 0 10px 0;">Book Calibration</h3>
+      <div>Pos X: <input type="range" id="bk-x" min="-1" max="1" step="0.001" value="0"> <span id="bk-x-val">0</span></div>
+      <div>Pos Y: <input type="range" id="bk-y" min="-1" max="1" step="0.001" value="-0.3"> <span id="bk-y-val">-0.3</span></div>
+      <div>Pos Z: <input type="range" id="bk-z" min="-2" max="0" step="0.001" value="-0.5"> <span id="bk-z-val">-0.5</span></div>
+      <div>Rot X: <input type="range" id="bk-rx" min="-3.14" max="3.14" step="0.01" value="-0.785"> <span id="bk-rx-val">-0.785</span></div>
+      <div>Rot Y: <input type="range" id="bk-ry" min="-3.14" max="3.14" step="0.01" value="0"> <span id="bk-ry-val">0</span></div>
+      <div>Rot Z: <input type="range" id="bk-rz" min="-3.14" max="3.14" step="0.01" value="0"> <span id="bk-rz-val">0</span></div>
+      <button id="bk-print" style="margin-top: 10px; padding: 5px 10px;">Print to Console</button>
+  </div>
 
   <!-- 🎮 Floating Minecraft HUD & Video Settings -->
   <div class="hud-bar">
@@ -37,6 +50,7 @@
       <button class="hud-btn shader-pill-btn" id="shader-btn-filmic" data-shader="filmic" title="Choice 1: ACES Filmic Tone Mapping (Soft Cinematic Rolloff)">🎬 Filmic</button>
       <button class="hud-btn shader-pill-btn" id="shader-btn-bloom" data-shader="bloom" title="Choice 2: Soft Dreamy Bloom & Atmosphere Glow">✨ Soft Bloom</button>
     </div>
+    <button class="hud-btn" id="btn-toggle-hands" title="Hide/Show Hands">🖐️ Hands</button>
     <button class="hud-btn" id="toggle-time-hud">⏱️ Time Speed</button>
     <div class="audio-hud-group">
       <button class="hud-btn hud-audio-btn muted" id="toggle-audio-btn" title="Toggle Minecraft Ambience & Sounds">🔇 Muted</button>

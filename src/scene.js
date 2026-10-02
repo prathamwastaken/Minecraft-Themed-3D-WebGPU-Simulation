@@ -39,8 +39,14 @@ import {
     getTorchHolderRef,
     setGizmoActive,
     setEquipMode,
-    toggleEquipMode
+    toggleEquipMode,
+    setHandsHidden,
+    toggleHandsHidden,
+    getHandsHidden,
+    toggleBookMenu
 } from './hands.js';
+import { bookRoot } from './book.js';
+import { CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 
 let renderPipeline = null;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -137,6 +143,9 @@ let lastSetHours = null;
 let lastSetMinutes = null;
 let startHourFraction = 12.0;
 let targetHourFraction = 12.0;
+
+let rendererRef = null;
+let cssRendererRef = null;
 
 // ⏱️ Real-time Time Progression & Debug Simulation Engine
 let currentSimulatedHour = 12.0; // 0.0 to 24.0 (Starts at 12:00 PM Midday)
@@ -265,6 +274,14 @@ export async function initScene() {
     await renderer.init();
     rendererRef = renderer;
 
+    const cssRenderer = new CSS3DRenderer();
+    cssRenderer.setSize(window.innerWidth, window.innerHeight);
+    const cssContainer = document.getElementById('css3d-container');
+    if (cssContainer) {
+        cssContainer.appendChild(cssRenderer.domElement);
+    }
+    cssRendererRef = cssRenderer;
+
     // ✨ Choice 2: Hardware TSL Bloom RenderPipeline
     try {
         renderPipeline = new THREE.RenderPipeline(renderer);
@@ -384,7 +401,38 @@ export async function initScene() {
             logCameraCoords();
         }
         if (key === 'a') controls.autoRotate = !controls.autoRotate;
+        
+        // 🛠️ Developer Gizmo for Book (Press G to toggle)
+        if (key === 'g' && bookRoot) {
+            const cssContainer = document.getElementById('css3d-container');
+            if (bookGizmo.object) {
+                bookGizmo.detach();
+                setGizmoActive(false);
+                if (cssContainer) cssContainer.style.display = 'block';
+            } else {
+                bookGizmo.attach(bookRoot);
+                setGizmoActive(true);
+                if (cssContainer) cssContainer.style.display = 'none'; // Hide UI so we can click the gizmo!
+            }
+        }
+        if (bookGizmo.object) {
+            if (key === 't') bookGizmo.setMode('translate');
+            if (key === 'e') bookGizmo.setMode('rotate');
+            if (key === 'y') bookGizmo.setMode('scale');
+        }
     });
+
+    // 🛠️ Setup Gizmo
+    const bookGizmo = new TransformControls(camera, renderer.domElement);
+    bookGizmo.addEventListener('dragging-changed', function (event) {
+        controls.enabled = !event.value;
+    });
+    bookGizmo.addEventListener('change', () => {
+        if (bookRoot) {
+            console.log(`📖 BOOK: pos(${bookRoot.position.x.toFixed(3)}, ${bookRoot.position.y.toFixed(3)}, ${bookRoot.position.z.toFixed(3)}) rot(${bookRoot.rotation.x.toFixed(3)}, ${bookRoot.rotation.y.toFixed(3)}, ${bookRoot.rotation.z.toFixed(3)}) scale(${bookRoot.scale.x.toFixed(3)})`);
+        }
+    });
+    scene.add(bookGizmo);
 
     // ==========================================
     // 8. 🔄 RENDER LOOP & RESIZE
@@ -514,6 +562,12 @@ export async function initScene() {
         updateFirstPersonHands(delta, camera, currentSimulatedHour, getWeatherCondition());
 
         controls.update();
+
+        // Render CSS3D scene
+        if (cssRendererRef) {
+            cssRendererRef.render(scene, camera);
+        }
+
         if (currentShaderMode === 'bloom' && renderPipeline) {
             try {
                 renderPipeline.render();
@@ -529,9 +583,12 @@ export async function initScene() {
 
 
     window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setSize(width, height);
+        if (cssRendererRef) cssRendererRef.setSize(width, height);
     });
 
     rendererRef = renderer;
@@ -762,7 +819,6 @@ function applyMinecraftMaterials(landscapeModel) {
 
 // ⚙️ Graphics & Render Distance Quality Switcher
 let currentLandscapeModel = null;
-let rendererRef = null;
 let ModelLoaderRef = null;
 
 export async function switchLandscapeTier(tier) {
@@ -1052,6 +1108,9 @@ if (typeof window !== 'undefined') {
     window.getTorchHolderRef = getTorchHolderRef;
     window.setEquipMode = setEquipMode;
     window.toggleEquipMode = toggleEquipMode;
+    window.setHandsHidden = setHandsHidden;
+    window.toggleHandsHidden = toggleHandsHidden;
+    window.getHandsHidden = getHandsHidden;
 }
 
 export { 
@@ -1074,7 +1133,11 @@ export {
     getHeldClockHolder,
     getTorchHolderRef,
     setEquipMode,
-    toggleEquipMode
+    toggleEquipMode,
+    setHandsHidden,
+    toggleHandsHidden,
+    getHandsHidden,
+    toggleBookMenu
 };
 
 

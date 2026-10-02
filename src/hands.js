@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './torch.js';
+import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot } from './book.js';
 
 /**
  * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock / Torch Rig
@@ -8,13 +9,10 @@ import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './t
  * - Pixel-accurate Minecraft Steve arm textures (cyan short-sleeve with cuff + tanned skin)
  * - Proportional 4x12x4 voxel arm geometry with nearest-neighbor texture filtering
  * - Dual-mode holding system:
- *     * Day Mode: Two-handed central clock hold (calibrated by developer)
- *     * Night Mode: Clock in Left Hand (Off-hand) + Lit Torch in Right Hand (Main-hand)
- * - Classic Minecraft item equip animation (arms dip down out of view, swap items, and rise back up)
- * - 3 Selectable Torch options:
- *     1. Code procedural voxel torch with custom pixel textures
- *     2. Code torch with authentic Minecraft texture extracted from game files (torch_on.png)
- *     3. 3D GLTF Model loaded from /3D models/torch/scene.gltf
+ *     * Day Mode: Left arm holds clock (off-hand)
+ *     * Night Mode: Left arm clock + Right arm lit torch (main-hand) rises up
+ * - Both arms can be hidden/shown via setHandsHidden() for uninterrupted view
+ * - Classic Minecraft item equip animation (smooth raise/lower with smoothstep easing)
  * - Organic idle breathing bob and smooth camera-look inertial sway
  */
 
@@ -35,34 +33,52 @@ let currentSwayX = 0;
 let currentSwayY = 0;
 
 // Minecraft Equip State for Right Arm (holding 3D Torch)
-let rightArmLift = 0.0; // 0.0 = daytime (lowered/hidden), 1.0 = nighttime (raised/lit)
+let rightArmLift = 0.0; // 0.0 = lowered/hidden, 1.0 = raised/visible
 let targetRightArmLift = 0.0;
 let currentEquipMode = 'day'; // 'day' | 'night'
 let isGizmoActive = false;
 let manualEquipOverride = null; // null = auto day/night, 'day' | 'night' = manual lock
 
-// 📐 Calibrated Poses
-// Left Arm & Clock: Always held up steadily in off-hand (calibrated by user)
-const POSE_LEFT_CLOCK = {
-    clockPos: new THREE.Vector3(-0.352, 0.281, -0.122),
-    clockRot: new THREE.Euler(3.132, -0.419, -3.110),
-    leftArmPos: new THREE.Vector3(-0.30, -0.04, 0.02),
-    leftArmRot: new THREE.Euler(-1.12, -0.32, 0.58)
+// Left Arm Equip State (holding Clock)
+let leftArmLift = 1.0; // 0.0 = lowered/hidden, 1.0 = raised/visible (starts raised)
+let targetLeftArmLift = 1.0;
+
+// Hide-hands state (user toggle to put away both arms)
+let handsHidden = false;
+let preHideEquipMode = 'day'; // Remember equip mode before hiding
+
+let isBookModeActive = false;
+
+// 📐 Calibrated Poses (arm spacing baked in with 0.170 spread offset)
+// Left Arm & Clock UP: Held up steadily in off-hand
+const LEFT_ARM_UP = {
+    armPos: new THREE.Vector3(-0.470, -0.04, 0.02),
+    armRot: new THREE.Euler(-1.12, -0.32, 0.58),
+    clockPos: new THREE.Vector3(-0.522, 0.281, -0.122),
+    clockRot: new THREE.Euler(3.132, -0.419, -3.110)
 };
 
-// Right Arm & 3D Torch UP (Dark / Night) - Calibrated by user
+// Left Arm & Clock DOWN: Lowered out of view below screen
+const LEFT_ARM_DOWN = {
+    armPos: new THREE.Vector3(-0.50, -0.72, 0.06),
+    armRot: new THREE.Euler(0.25, -0.12, 0.40),
+    clockPos: new THREE.Vector3(-0.55, -0.45, -0.122),
+    clockRot: new THREE.Euler(2.8, -0.419, -3.110)
+};
+
+// Right Arm & 3D Torch UP (Dark / Night) - Mirrored from left arm for symmetric appearance
 const RIGHT_ARM_UP = {
-    pos: new THREE.Vector3(0.28, -0.08, 0.04),
-    rot: new THREE.Euler(-1.18, 0.18, -0.22),
-    torchPos: new THREE.Vector3(0.336, 0.062, -0.102),
+    pos: new THREE.Vector3(0.470, -0.04, 0.02),
+    rot: new THREE.Euler(-1.12, 0.32, -0.58),
+    torchPos: new THREE.Vector3(0.506, 0.062, -0.102),
     torchRot: new THREE.Euler(-0.023, -0.153, -0.106)
 };
 
 // Right Arm & 3D Torch DOWN (Bright / Day) - Lowered out of view below screen
 const RIGHT_ARM_DOWN = {
-    pos: new THREE.Vector3(0.32, -0.68, 0.06),
-    rot: new THREE.Euler(0.25, 0.12, -0.15),
-    torchPos: new THREE.Vector3(0.336, -0.55, -0.102),
+    pos: new THREE.Vector3(0.51, -0.72, 0.06),
+    rot: new THREE.Euler(0.25, 0.12, -0.40),
+    torchPos: new THREE.Vector3(0.506, -0.55, -0.102),
     torchRot: new THREE.Euler(0.20, -0.153, -0.106)
 };
 
@@ -249,15 +265,21 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
     torchHolderRef = torchSystemRef.torchHolder;
     armsGroup.add(torchHolderRef);
 
-    // Initialize left arm and clock (always held up in off-hand)
+    // 📖 Initialize 3D Book System
+    const book = initBookSystem();
+    armsGroup.add(book);
+
+    // Initialize left arm and clock (starts raised in off-hand)
+    leftArmLift = 1.0;
+    targetLeftArmLift = 1.0;
     if (clockHolderRef) {
-        clockHolderRef.position.copy(POSE_LEFT_CLOCK.clockPos);
-        clockHolderRef.rotation.copy(POSE_LEFT_CLOCK.clockRot);
+        clockHolderRef.position.copy(LEFT_ARM_UP.clockPos);
+        clockHolderRef.rotation.copy(LEFT_ARM_UP.clockRot);
         clockHolderRef.visible = true;
     }
     if (leftArmMesh) {
-        leftArmMesh.position.copy(POSE_LEFT_CLOCK.leftArmPos);
-        leftArmMesh.rotation.copy(POSE_LEFT_CLOCK.leftArmRot);
+        leftArmMesh.position.copy(LEFT_ARM_UP.armPos);
+        leftArmMesh.rotation.copy(LEFT_ARM_UP.armRot);
         leftArmMesh.visible = true;
     }
 
@@ -298,7 +320,9 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
         rightArm: rightArmMesh,
         torchHolder: torchHolderRef,
         setEquipMode,
-        toggleEquipMode
+        toggleEquipMode,
+        setHandsHidden,
+        toggleHandsHidden
     };
 }
 
@@ -313,19 +337,6 @@ export function setEquipMode(mode, immediate = false) {
     targetRightArmLift = (mode === 'night') ? 1.0 : 0.0;
     if (immediate) {
         rightArmLift = targetRightArmLift;
-        const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
-        if (rightArmMesh) {
-            rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
-            rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
-            rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
-            rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
-        }
-        if (torchHolderRef) {
-            torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
-            torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
-            torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
-            torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
-        }
     }
     console.log(`🧤 Right Arm Mode: [${mode.toUpperCase()}]`);
 }
@@ -340,6 +351,44 @@ export function toggleEquipMode() {
     return nextMode;
 }
 
+/**
+ * Hides or shows both arms with smooth animation
+ * @param {boolean} hidden - true to lower both arms out of view, false to restore
+ */
+export function setHandsHidden(hidden) {
+    handsHidden = Boolean(hidden);
+    if (handsHidden) {
+        // Remember current state and lower both arms
+        preHideEquipMode = currentEquipMode;
+        targetLeftArmLift = 0.0;
+        targetRightArmLift = 0.0;
+        console.log('🧤 Hands hidden (uninterrupted view)');
+    } else {
+        // Restore both arms
+        targetLeftArmLift = 1.0;
+        targetRightArmLift = (preHideEquipMode === 'night') ? 1.0 : 0.0;
+        currentEquipMode = preHideEquipMode;
+        manualEquipOverride = null; // Re-enable auto day/night
+        console.log('🧤 Hands shown');
+    }
+}
+
+/**
+ * Toggles hands hidden/shown state
+ * @returns {boolean} New hidden state
+ */
+export function toggleHandsHidden() {
+    setHandsHidden(!handsHidden);
+    return handsHidden;
+}
+
+/**
+ * @returns {boolean} Whether hands are currently hidden
+ */
+export function getHandsHidden() {
+    return handsHidden;
+}
+
 export function setGizmoActive(active) {
     isGizmoActive = Boolean(active);
     if (isGizmoActive && armsGroup) {
@@ -350,7 +399,41 @@ export function setGizmoActive(active) {
 }
 
 /**
- * Updates hands idle breathing, camera inertia sway, and right arm torch lift when dark
+ * Smoothstep easing helper: smooth acceleration and deceleration
+ */
+function smoothstep(x) {
+    return x * x * (3.0 - 2.0 * x);
+}
+
+/**
+ * Smooth exponential lerp toward target with snap threshold
+ */
+function smoothLerp(current, target, delta, speed) {
+    const diff = target - current;
+    if (Math.abs(diff) < 0.0001) return target;
+    let result = current + diff * Math.min(1.0, delta * speed * 3.0);
+    // Snap when very close to avoid eternal asymptotic approach
+    if (Math.abs(target - result) < 0.002) result = target;
+    return result;
+}
+
+export function toggleBookMenu() {
+    isBookModeActive = !isBookModeActive;
+    setBookOpen(isBookModeActive);
+    
+    if (isBookModeActive) {
+        // Force both arms up to hold the book
+        targetLeftArmLift = 1.0;
+        targetRightArmLift = 1.0;
+    } else {
+        // Restore day/night auto mode
+        manualEquipOverride = null;
+    }
+    return isBookModeActive;
+}
+
+/**
+ * Updates hands idle breathing, camera inertia sway, and arm lift animations
  */
 export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weather = 'clear') {
     if (!handsRoot || !handsRoot.visible || !armsGroup) return;
@@ -358,7 +441,7 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
     idleTime += delta;
 
     // 1. 🌅 Automatic Day/Night Right Arm Trigger (when dark: right arm goes up!)
-    if (manualEquipOverride === null && !isGizmoActive) {
+    if (!isBookModeActive && !handsHidden && manualEquipOverride === null && !isGizmoActive) {
         const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'thunderstorm');
         const desiredMode = isDark ? 'night' : 'day';
         if (desiredMode !== currentEquipMode) {
@@ -368,48 +451,75 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
         }
     }
 
-    // 2. 🎬 Smooth Right Arm Equip Animation (raises when dark, dips down when bright)
-    const speed = 2.4; // Takes ~0.42 seconds to raise or lower
-    const diff = targetRightArmLift - rightArmLift;
-    if (Math.abs(diff) > 0.0001) {
-        // Lerp toward target for buttery smooth starts and stops (no stutter)
-        rightArmLift += diff * Math.min(1.0, delta * speed * 3.0);
-        // Snap when very close to avoid eternal asymptotic approach
-        if (Math.abs(targetRightArmLift - rightArmLift) < 0.002) {
-            rightArmLift = targetRightArmLift;
-        }
+    if (isBookModeActive) {
+        // Override for holding the book
+        targetLeftArmLift = 1.0;
+        targetRightArmLift = 1.0;
+        // Avoid .visible toggling to prevent WebGPU pipeline re-compilation lag
+        if (clockHolderRef) clockHolderRef.scale.setScalar(0.000001);
+        if (torchHolderRef) torchHolderRef.scale.setScalar(0.000001);
+        if (bookRoot) bookRoot.position.set(0, -0.3, -0.5);
+    } else {
+        if (clockHolderRef) clockHolderRef.scale.setScalar(0.400);
+        if (torchHolderRef) torchHolderRef.scale.setScalar(1.0);
+        if (bookRoot) bookRoot.position.set(0, -100, -0.5);
     }
 
-    // Smoothstep easing for natural acceleration/deceleration
-    const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
+    // 2. 🎬 Smooth Arm Equip Animations
+    const speed = 2.4;
 
-    // Always lerp position/rotation every frame — meshes stay at DOWN (offscreen) when t=0
+    // Left arm lift animation
+    leftArmLift = smoothLerp(leftArmLift, targetLeftArmLift, delta, speed);
+    const tLeft = smoothstep(leftArmLift);
+
+    // Right arm lift animation
+    rightArmLift = smoothLerp(rightArmLift, targetRightArmLift, delta, speed);
+    const tRight = smoothstep(rightArmLift);
+
+    // 3. 📐 Apply left arm + clock positions (lerp between DOWN and UP)
+    if (leftArmMesh) {
+        leftArmMesh.position.lerpVectors(LEFT_ARM_DOWN.armPos, LEFT_ARM_UP.armPos, tLeft);
+        leftArmMesh.rotation.x = THREE.MathUtils.lerp(LEFT_ARM_DOWN.armRot.x, LEFT_ARM_UP.armRot.x, tLeft);
+        leftArmMesh.rotation.y = THREE.MathUtils.lerp(LEFT_ARM_DOWN.armRot.y, LEFT_ARM_UP.armRot.y, tLeft);
+        leftArmMesh.rotation.z = THREE.MathUtils.lerp(LEFT_ARM_DOWN.armRot.z, LEFT_ARM_UP.armRot.z, tLeft);
+    }
+    if (clockHolderRef) {
+        clockHolderRef.position.lerpVectors(LEFT_ARM_DOWN.clockPos, LEFT_ARM_UP.clockPos, tLeft);
+        clockHolderRef.rotation.x = THREE.MathUtils.lerp(LEFT_ARM_DOWN.clockRot.x, LEFT_ARM_UP.clockRot.x, tLeft);
+        clockHolderRef.rotation.y = THREE.MathUtils.lerp(LEFT_ARM_DOWN.clockRot.y, LEFT_ARM_UP.clockRot.y, tLeft);
+        clockHolderRef.rotation.z = THREE.MathUtils.lerp(LEFT_ARM_DOWN.clockRot.z, LEFT_ARM_UP.clockRot.z, tLeft);
+    }
+
+    // 4. 📐 Apply right arm + torch positions (lerp between DOWN and UP)
     if (rightArmMesh) {
-        rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
-        rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
-        rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
-        rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
+        rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, tRight);
+        rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, tRight);
+        rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, tRight);
+        rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, tRight);
     }
 
     if (torchHolderRef) {
-        torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
-        torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
-        torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
-        torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
+        torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, tRight);
+        torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, tRight);
+        torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, tRight);
+        torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, tRight);
     }
 
-    // 3. 🕯️ Update Torch Flame & Flicker (scaled with lift amount)
-    updateTorch(delta, idleTime, t);
+    // 5. 🕯️ Update Torch Flame & Flicker (scaled with lift amount)
+    updateTorch(delta, idleTime, tRight);
+    
+    // 📖 Update Book Animation
+    updateBookAnimation(delta);
 
     // Pause breathing and inertia sway while developer is actively transforming/posing limbs with gizmo
     if (isGizmoActive) return;
 
-    // 4. 🫁 Organic Breathing Bobbing
+    // 6. 🫁 Organic Breathing Bobbing
     const breathY = Math.sin(idleTime * 1.6) * 0.006;
     const breathRotX = Math.sin(idleTime * 1.6) * 0.008;
     const breathRotZ = Math.cos(idleTime * 0.8) * 0.004;
 
-    // 5. 🌀 Camera Inertial Sway
+    // 7. 🌀 Camera Inertial Sway
     if (camera) {
         const deltaYaw = camera.rotation.y - previousCamRotation.y;
         const deltaPitch = camera.rotation.x - previousCamRotation.x;

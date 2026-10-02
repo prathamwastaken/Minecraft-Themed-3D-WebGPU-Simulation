@@ -22,8 +22,11 @@ import {
     setAuroraAutoMode,
     toggleAuroraForceVisible,
     setAuroraIntensity,
-    getAuroraState
+    getAuroraState,
+    toggleHandsHidden,
+    toggleBookMenu
 } from './scene.js';
+import { bookRoot } from './book.js';
 import { 
     initAudio, 
     toggleMute, 
@@ -532,6 +535,18 @@ if (btnCopyCalibration) {
     });
 }
 
+// 🖐️ Toggle Hands Visibility (Uninterrupted View)
+const btnToggleHands = document.getElementById('btn-toggle-hands');
+if (btnToggleHands) {
+    btnToggleHands.addEventListener('click', () => {
+        if (typeof toggleHandsHidden === 'function') {
+            const isHidden = toggleHandsHidden();
+            btnToggleHands.textContent = isHidden ? '🖐️ Show Hands' : '🖐️ Hide Hands';
+        }
+    });
+}
+
+
 function formatTimeDisplay(hourFraction) {
     const totalMinutes = Math.floor(((hourFraction % 24) + 24) % 24 * 60);
     const hours24 = Math.floor(totalMinutes / 60);
@@ -580,6 +595,49 @@ setTimeout(() => {
     updateSunCoordsReadout();
     logSunCalibrationPoint('Application Initialized');
 }, 500);
+
+// 📖 Book Menu Hotkey (Tab or B)
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        const isOpen = toggleBookMenu();
+        const debugPanel = document.getElementById('book-debug-panel');
+        if (debugPanel) debugPanel.style.display = isOpen ? 'block' : 'none';
+    }
+});
+
+// 🛠️ Book UI Debugger Integration
+const setupBookDebugger = () => {
+    const ids = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
+    ids.forEach(id => {
+        const input = document.getElementById('bk-' + id);
+        const valSpan = document.getElementById('bk-' + id + '-val');
+        if (!input) return;
+        input.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (valSpan) valSpan.textContent = val;
+            if (!bookRoot) return;
+            
+            if (id === 'x') bookRoot.position.x = val;
+            if (id === 'y') bookRoot.position.y = val;
+            if (id === 'z') bookRoot.position.z = val;
+            if (id === 'rx') bookRoot.rotation.x = val;
+            if (id === 'ry') bookRoot.rotation.y = val;
+            if (id === 'rz') bookRoot.rotation.z = val;
+        });
+    });
+
+    const printBtn = document.getElementById('bk-print');
+    if (printBtn) {
+        printBtn.addEventListener('click', () => {
+            if (bookRoot) {
+                console.log(`\n// 📖 FINAL BOOK COORDS:\nbookRoot.position.set(${bookRoot.position.x.toFixed(3)}, ${bookRoot.position.y.toFixed(3)}, ${bookRoot.position.z.toFixed(3)});\nbookRoot.rotation.set(${bookRoot.rotation.x.toFixed(3)}, ${bookRoot.rotation.y.toFixed(3)}, ${bookRoot.rotation.z.toFixed(3)});\n`);
+                alert('Copied to console!');
+            }
+        });
+    }
+};
+setupBookDebugger();
 
 
 

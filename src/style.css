@@ -239,6 +239,7 @@ h1 {
   cursor: pointer;
   transition: all 0.15s ease;
   text-shadow: 1px 1px 0px #000;
+  white-space: nowrap;
 }
 
 .hud-btn:hover {
