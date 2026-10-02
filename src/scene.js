@@ -29,6 +29,7 @@ import { initAcuteFog, updateFogAtmosphere, updateFogTimeOfDay, setManualFogDens
 import { initCampfire, updateCampfire } from './campfire.js';
 import { initWeatherFx, setWeatherCondition, getWeatherCondition, getSnowIntensity, updateWeatherFx } from './weatherFx.js';
 import { initAurora, updateAurora, triggerShootingStar, setAuroraAutoMode, toggleAuroraForceVisible, setAuroraIntensity, getAuroraState } from './aurora.js';
+import { initFirstPersonHands, updateFirstPersonHands, setHandsVisible, setHandsOffset, getHandsGroup, getHeldClockHolder, setGizmoActive } from './hands.js';
 
 let renderPipeline = null;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -325,35 +326,8 @@ export async function initScene() {
 
 
     // ==========================================
-    // 6. 🧤 STEVE'S FIRST-PERSON ARMS RIG
+    // 6. 🧤 FIRST-PERSON CAMERA RIG
     // ==========================================
-    const armGeometry = new THREE.BoxGeometry(0.25, 0.75, 0.25);
-    const armMaterial = new THREE.MeshStandardMaterial({
-        color: 0xc68c53,
-        roughness: 0.9
-    });
-
-    const armsGroup = new THREE.Group();
-
-    // 👉 Right Arm (Main-Hand)
-    const rightArm = new THREE.Mesh(armGeometry, armMaterial);
-    rightArm.position.set(0.77, -0.48, -0.75);
-    rightArm.rotation.set(2.46, -0.17, 0.48);
-    armsGroup.add(rightArm);
-
-    // 👉 Left Arm (Off-Hand) - Clean Mirror!
-    const leftArm = new THREE.Mesh(armGeometry, armMaterial);
-    leftArm.position.set(-0.77, -0.48, -0.75);
-    leftArm.rotation.set(2.46, 0.17, -0.48);
-    armsGroup.add(leftArm);
-
-
-
-
-
-    // Attach arms to camera & add camera to scene (hidden for unobstructed vista view)
-    armsGroup.visible = false;
-    camera.add(armsGroup);
     scene.add(camera);
 
     // ==========================================
@@ -525,6 +499,9 @@ export async function initScene() {
         // 🌌 Update Dynamic Aurora Borealis & Shooting Stars (Night & Weather modulation)
         updateAurora(delta, currentSimulatedHour, getWeatherCondition());
 
+        // 🧤 Update Steve's First-Person Hands & Held Clock (Breathing bob + camera look sway)
+        updateFirstPersonHands(delta, camera);
+
         controls.update();
         if (currentShaderMode === 'bloom' && renderPipeline) {
             try {
@@ -592,76 +569,85 @@ export async function initScene() {
         console.log(`minute hand is found`, minuteHand);
         console.log(`hour hand is found`, hourHand);
 
-        const box = new THREE.Box3().setFromObject(clockModel);
-        console.log(`Box from clock model is`, box);
-
-        const center = box.getCenter(new THREE.Vector3());
-        clockModel.position.sub(center);
-
-
-        const clockHolder = new THREE.Group();
-
-        clockHolder.add(clockModel);
-
-        clockHolder.scale.set(0.41, 0.55, 0.42);
-
-        clockHolder.position.set(-0.77, 0.04, -0.80);
-        clockHolder.rotation.set(-3.03, -0.61, -3.06);
-        // 5. Parent it to Steve's arms!
-        armsGroup.add(clockHolder);
-
+        // 🧤 Initialize Steve's authentic first-person arms holding the clock
+        const handsRig = initFirstPersonHands(camera, scene, clockModel);
 
         const transformGizmo = new TransformControls(camera, renderer.domElement);
-
         scene.add(transformGizmo.getHelper ? transformGizmo.getHelper() : transformGizmo);
 
         transformGizmo.addEventListener('dragging-changed', (e) => {
-            controls.enabled = !e.value
+            controls.enabled = !e.value;
         });
 
         window.addEventListener('keydown', (e) => {
             const key = e.key.toLowerCase();
+            // Transform Mode hotkeys
+            if (key === 't') transformGizmo.setMode('translate');
+            if (key === 'e') transformGizmo.setMode('rotate');
+            if (key === 's') transformGizmo.setMode('scale');
 
-            if (key === 't') {
-                transformGizmo.setMode('translate');
-            }
-
-            if (key === 'e') {
-                transformGizmo.setMode('rotate');
-            }
-
-            if (key === 's') {
-                transformGizmo.setMode('scale');
-            }
-        });
-
-
-        transformGizmo.addEventListener('objectChange', () => {
-            const target = transformGizmo.object;
-
-            if (target) {
-                console.log(
-                    `\n🌸 PETAL CLOUD POSITION:\n` +
-                    `petalsGroup.position.set(${target.position.x.toFixed(2)}, ${target.position.y.toFixed(2)}, ${target.position.z.toFixed(2)});\n`
-                );
-            }
-        });
-
-        // 🎯 Press 'g' to toggle Transform Gizmo on/off anytime
-        window.addEventListener('keydown', (e) => {
-            if (e.key.toLowerCase() === 'g') {
+            // Quick Limb Selection Hotkeys for Posing:
+            if (key === '1') {
+                transformGizmo.attach(handsRig.leftArm);
+                setGizmoActive(true);
+                console.log('🎯 Gizmo attached to [SteveLeftArm]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+            } else if (key === '2') {
+                transformGizmo.attach(handsRig.rightArm);
+                setGizmoActive(true);
+                console.log('🎯 Gizmo attached to [SteveRightArm]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+            } else if (key === '3') {
+                transformGizmo.attach(handsRig.clockHolder);
+                setGizmoActive(true);
+                console.log('🎯 Gizmo attached to [HeldClockHolder]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+            } else if (key === '4') {
+                transformGizmo.attach(handsRig.armsGroup);
+                setGizmoActive(true);
+                console.log('🎯 Gizmo attached to [ArmsGroup]. Mode: ' + transformGizmo.mode + ' (T=Move, E=Rotate, S=Scale)');
+            } else if (key === '0' || key === 'escape') {
+                transformGizmo.detach();
+                setGizmoActive(false);
+                console.log('🎯 Gizmo detached. Idle breathing sway resumed.');
+            } else if (key === 'h') {
                 if (transformGizmo.object) {
                     transformGizmo.detach();
-                    console.log('🎯 Transform Gizmo Detached (Hidden).');
+                    setGizmoActive(false);
+                    console.log('🎯 Gizmo detached.');
+                } else {
+                    transformGizmo.attach(handsRig.leftArm);
+                    setGizmoActive(true);
+                    console.log('🎯 Gizmo attached to [SteveLeftArm].');
+                }
+            } else if (key === 'g') {
+                if (transformGizmo.object === petalsGroup) {
+                    transformGizmo.detach();
+                    setGizmoActive(false);
                 } else {
                     transformGizmo.attach(petalsGroup);
-                    console.log('🎯 Transform Gizmo Attached to Petal Cloud.');
+                    setGizmoActive(true);
                 }
             }
         });
 
-        // Detached by default for clean view
-        transformGizmo.detach();
+        transformGizmo.addEventListener('objectChange', () => {
+            const target = transformGizmo.object;
+            if (target) {
+                console.log(
+                    `\n🎯 TRANSFORM [${target.name || 'Object'}]:\n` +
+                    `pos: (${target.position.x.toFixed(3)}, ${target.position.y.toFixed(3)}, ${target.position.z.toFixed(3)})\n` +
+                    `rot: (${target.rotation.x.toFixed(3)}, ${target.rotation.y.toFixed(3)}, ${target.rotation.z.toFixed(3)})\n` +
+                    `scale: (${target.scale.x.toFixed(3)}, ${target.scale.y.toFixed(3)}, ${target.scale.z.toFixed(3)})\n`
+                );
+            }
+        });
+
+        // 🎯 Attached to arms (SteveLeftArm) by default as requested!
+        if (handsRig && handsRig.leftArm) {
+            transformGizmo.attach(handsRig.leftArm);
+            transformGizmo.setMode('rotate'); // Arms posing typically begins with rotation
+            setGizmoActive(true);
+            console.log('🎯 Transform Gizmo attached to [SteveLeftArm] in Rotate mode.');
+            console.log('🎮 Posing Keys: [1] Left Arm, [2] Right Arm, [3] Clock, [4] Arms Group | [T] Move, [E] Rotate, [S] Scale, [0] Detach');
+        }
 
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
@@ -1115,6 +1101,10 @@ if (typeof window !== 'undefined') {
     window.getShaderMode = getShaderMode;
     window.setSnowAccumulation = setSnowAccumulation;
     window.getSnowAccumulation = getSnowAccumulation;
+    window.setHandsVisible = setHandsVisible;
+    window.setHandsOffset = setHandsOffset;
+    window.getHandsGroup = getHandsGroup;
+    window.getHeldClockHolder = getHeldClockHolder;
 }
 
 export { 
@@ -1130,7 +1120,11 @@ export {
     setAuroraIntensity,
     getAuroraState,
     setSnowAccumulation,
-    getSnowAccumulation
+    getSnowAccumulation,
+    setHandsVisible,
+    setHandsOffset,
+    getHandsGroup,
+    getHeldClockHolder
 };
 
 
