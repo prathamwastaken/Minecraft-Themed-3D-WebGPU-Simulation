@@ -268,12 +268,12 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
     if (rightArmMesh) {
         rightArmMesh.position.copy(RIGHT_ARM_DOWN.pos);
         rightArmMesh.rotation.copy(RIGHT_ARM_DOWN.rot);
-        rightArmMesh.visible = false;
+        rightArmMesh.visible = true; // Always visible — positioned offscreen when down
     }
     if (torchHolderRef) {
         torchHolderRef.position.copy(RIGHT_ARM_DOWN.torchPos);
         torchHolderRef.rotation.copy(RIGHT_ARM_DOWN.torchRot);
-        torchHolderRef.visible = false;
+        torchHolderRef.visible = true; // Always visible — positioned offscreen when down
     }
 
     handsRoot.add(armsGroup);
@@ -314,16 +314,13 @@ export function setEquipMode(mode, immediate = false) {
     if (immediate) {
         rightArmLift = targetRightArmLift;
         const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
-        const isRightActive = rightArmLift > 0.001;
         if (rightArmMesh) {
-            rightArmMesh.visible = isRightActive;
             rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
             rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
             rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
             rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
         }
         if (torchHolderRef) {
-            torchHolderRef.visible = isRightActive;
             torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
             torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
             torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
@@ -362,45 +359,43 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
 
     // 1. 🌅 Automatic Day/Night Right Arm Trigger (when dark: right arm goes up!)
     if (manualEquipOverride === null && !isGizmoActive) {
-        const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'storm');
+        const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'thunderstorm');
         const desiredMode = isDark ? 'night' : 'day';
         if (desiredMode !== currentEquipMode) {
             currentEquipMode = desiredMode;
             targetRightArmLift = isDark ? 1.0 : 0.0;
+            console.log(`🌅 Auto equip: hour=${simulatedHour.toFixed(1)}, weather=${weather}, mode=${desiredMode}`);
         }
     }
 
     // 2. 🎬 Smooth Right Arm Equip Animation (raises when dark, dips down when bright)
-    if (rightArmLift !== targetRightArmLift) {
-        const speed = 2.4; // Takes ~0.42 seconds to raise or lower
-        if (rightArmLift < targetRightArmLift) {
-            rightArmLift = Math.min(targetRightArmLift, rightArmLift + delta * speed);
-        } else {
-            rightArmLift = Math.max(targetRightArmLift, rightArmLift - delta * speed);
+    const speed = 2.4; // Takes ~0.42 seconds to raise or lower
+    const diff = targetRightArmLift - rightArmLift;
+    if (Math.abs(diff) > 0.0001) {
+        // Lerp toward target for buttery smooth starts and stops (no stutter)
+        rightArmLift += diff * Math.min(1.0, delta * speed * 3.0);
+        // Snap when very close to avoid eternal asymptotic approach
+        if (Math.abs(targetRightArmLift - rightArmLift) < 0.002) {
+            rightArmLift = targetRightArmLift;
         }
     }
 
+    // Smoothstep easing for natural acceleration/deceleration
     const t = rightArmLift * rightArmLift * (3.0 - 2.0 * rightArmLift);
-    const isRightActive = rightArmLift > 0.001;
 
+    // Always lerp position/rotation every frame — meshes stay at DOWN (offscreen) when t=0
     if (rightArmMesh) {
-        rightArmMesh.visible = isRightActive;
-        if (isRightActive) {
-            rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
-            rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
-            rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
-            rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
-        }
+        rightArmMesh.position.lerpVectors(RIGHT_ARM_DOWN.pos, RIGHT_ARM_UP.pos, t);
+        rightArmMesh.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.x, RIGHT_ARM_UP.rot.x, t);
+        rightArmMesh.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.y, RIGHT_ARM_UP.rot.y, t);
+        rightArmMesh.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.rot.z, RIGHT_ARM_UP.rot.z, t);
     }
 
     if (torchHolderRef) {
-        torchHolderRef.visible = isRightActive;
-        if (isRightActive) {
-            torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
-            torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
-            torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
-            torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
-        }
+        torchHolderRef.position.lerpVectors(RIGHT_ARM_DOWN.torchPos, RIGHT_ARM_UP.torchPos, t);
+        torchHolderRef.rotation.x = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.x, RIGHT_ARM_UP.torchRot.x, t);
+        torchHolderRef.rotation.y = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.y, RIGHT_ARM_UP.torchRot.y, t);
+        torchHolderRef.rotation.z = THREE.MathUtils.lerp(RIGHT_ARM_DOWN.torchRot.z, RIGHT_ARM_UP.torchRot.z, t);
     }
 
     // 3. 🕯️ Update Torch Flame & Flicker (scaled with lift amount)

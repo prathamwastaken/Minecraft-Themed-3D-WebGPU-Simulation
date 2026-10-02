@@ -87,10 +87,10 @@ export async function initTorchSystem(modelLoader) {
         torchHolder.add(torch3DGroup);
     }
 
-    // 🕯️ Authentic Torch Fire Glow Light (warm point light at flame tip ~0.25m above base)
+    // 🕯️ Authentic Torch Fire Glow Light (warm point light at flame tip)
     torchLight = new THREE.PointLight(0xff9933, 1.0, 3.5, 1.8);
     torchLight.name = 'TorchFlameLight';
-    torchLight.position.set(0.0, 0.25, 0.0);
+    torchLight.position.set(0.0, 0.38, 0.0); // Aligned with visible flame tip of 3D model
     torchHolder.add(torchLight);
 
     // Micro ember / smoke particles rising from flame
@@ -100,11 +100,11 @@ export async function initTorchSystem(modelLoader) {
         const p = new THREE.Mesh(particleGeom, particleMat);
         p.position.set(
             (Math.random() - 0.5) * 0.02,
-            0.25 + Math.random() * 0.06,
+            0.38 + Math.random() * 0.06,
             (Math.random() - 0.5) * 0.02
         );
         p.userData = {
-            baseY: 0.25,
+            baseY: 0.38,
             speedY: 0.04 + Math.random() * 0.03,
             life: Math.random()
         };
