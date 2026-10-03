@@ -24,9 +24,12 @@ import {
     setAuroraIntensity,
     getAuroraState,
     toggleHandsHidden,
-    toggleBookMenu
+    toggleBookMenu,
+    toggleBookGizmo,
+    getBookCoords,
+    syncGizmoValues,
+    applyGizmoValue
 } from './scene.js';
-import { bookRoot } from './book.js';
 import { 
     initAudio, 
     toggleMute, 
@@ -599,45 +602,96 @@ setTimeout(() => {
 // 📖 Book Menu Hotkey (Tab or B)
 window.addEventListener('keydown', (e) => {
     if (e.key === 'Tab' || e.key.toLowerCase() === 'b') {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
         e.preventDefault();
-        const isOpen = toggleBookMenu();
-        const debugPanel = document.getElementById('book-debug-panel');
-        if (debugPanel) debugPanel.style.display = isOpen ? 'block' : 'none';
+        toggleBookMenu();
     }
 });
 
-// 🛠️ Book UI Debugger Integration
-const setupBookDebugger = () => {
-    const ids = ['x', 'y', 'z', 'rx', 'ry', 'rz'];
-    ids.forEach(id => {
-        const input = document.getElementById('bk-' + id);
-        const valSpan = document.getElementById('bk-' + id + '-val');
-        if (!input) return;
+// 🛠️ 3D Book Gizmo HUD Controls (Numeric)
+const setupBookGizmoHUD = () => {
+    const toggleGizmoBtn = document.getElementById('btn-toggle-gizmo');
+    if (toggleGizmoBtn) {
+        toggleGizmoBtn.addEventListener('click', () => {
+            toggleBookGizmo();
+        });
+    }
+
+    // Number Inputs
+    const inputs = document.querySelectorAll('.gizmo-row input[type="number"]');
+    inputs.forEach(input => {
+        input.addEventListener('change', (e) => {
+            const field = input.id.replace('gizmo-', '');
+            applyGizmoValue(field, e.target.value);
+        });
+        // Also apply on input for live dragging/typing
         input.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
-            if (valSpan) valSpan.textContent = val;
-            if (!bookRoot) return;
-            
-            if (id === 'x') bookRoot.position.x = val;
-            if (id === 'y') bookRoot.position.y = val;
-            if (id === 'z') bookRoot.position.z = val;
-            if (id === 'rx') bookRoot.rotation.x = val;
-            if (id === 'ry') bookRoot.rotation.y = val;
-            if (id === 'rz') bookRoot.rotation.z = val;
+            const field = input.id.replace('gizmo-', '');
+            applyGizmoValue(field, e.target.value);
         });
     });
 
-    const printBtn = document.getElementById('bk-print');
-    if (printBtn) {
-        printBtn.addEventListener('click', () => {
-            if (bookRoot) {
-                console.log(`\n// 📖 FINAL BOOK COORDS:\nbookRoot.position.set(${bookRoot.position.x.toFixed(3)}, ${bookRoot.position.y.toFixed(3)}, ${bookRoot.position.z.toFixed(3)});\nbookRoot.rotation.set(${bookRoot.rotation.x.toFixed(3)}, ${bookRoot.rotation.y.toFixed(3)}, ${bookRoot.rotation.z.toFixed(3)});\n`);
-                alert('Copied to console!');
+    // +/- Stepper Buttons
+    const steppers = document.querySelectorAll('.stepper');
+    steppers.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const field = btn.dataset.field;
+            const step = parseFloat(btn.dataset.step);
+            const input = document.getElementById('gizmo-' + field);
+            if (input) {
+                const newVal = parseFloat(input.value) + step;
+                input.value = newVal.toFixed(3);
+                applyGizmoValue(field, input.value);
+            }
+        });
+    });
+
+    const resetBtn = document.getElementById('gizmo-reset-btn');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            // Restore default calibrated coordinates
+            applyGizmoValue('px', -0.532);
+            applyGizmoValue('py', 0.261);
+            applyGizmoValue('pz', -0.152);
+            applyGizmoValue('rx', 4.632);
+            applyGizmoValue('ry', 3.131);
+            applyGizmoValue('rz', -3.410);
+            applyGizmoValue('sx', 0.9);
+            applyGizmoValue('sy', 0.9);
+            applyGizmoValue('sz', 0.9);
+            syncGizmoValues(); // update inputs
+        });
+    }
+
+    const copyBtn = document.getElementById('gizmo-copy-btn');
+    if (copyBtn) {
+        copyBtn.addEventListener('click', () => {
+            const coords = getBookCoords();
+            if (coords) {
+                console.log('\n// 📖 Current Book Transform:\n' + coords.code + '\n');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(coords.code).then(() => {
+                        const origText = copyBtn.textContent;
+                        copyBtn.textContent = '✔ Copied!';
+                        setTimeout(() => { copyBtn.textContent = origText; }, 1800);
+                    }).catch(() => {
+                        alert('Coords logged to Console (F12)!');
+                    });
+                } else {
+                    alert('Coords logged to Console (F12)!');
+                }
             }
         });
     }
+
+    const closeBtn = document.getElementById('gizmo-close-btn');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+            toggleBookGizmo(false);
+        });
+    }
 };
-setupBookDebugger();
+setupBookGizmoHUD();
 
 
 

@@ -18,7 +18,6 @@ import {
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import Stats from 'three/addons/libs/stats.module.js';
@@ -49,6 +48,7 @@ import { bookRoot } from './book.js';
 import { CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
 
 let renderPipeline = null;
+let bookGizmoOpen = false;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
 
 // ❄️ Procedural Minecraft Snow Accumulation & Campfire Melt Shader Uniforms (TSL)
@@ -403,36 +403,10 @@ export async function initScene() {
         if (key === 'a') controls.autoRotate = !controls.autoRotate;
         
         // 🛠️ Developer Gizmo for Book (Press G to toggle)
-        if (key === 'g' && bookRoot) {
-            const cssContainer = document.getElementById('css3d-container');
-            if (bookGizmo.object) {
-                bookGizmo.detach();
-                setGizmoActive(false);
-                if (cssContainer) cssContainer.style.display = 'block';
-            } else {
-                bookGizmo.attach(bookRoot);
-                setGizmoActive(true);
-                if (cssContainer) cssContainer.style.display = 'none'; // Hide UI so we can click the gizmo!
-            }
-        }
-        if (bookGizmo.object) {
-            if (key === 't') bookGizmo.setMode('translate');
-            if (key === 'e') bookGizmo.setMode('rotate');
-            if (key === 'y') bookGizmo.setMode('scale');
+        if (key === 'g') {
+            toggleBookGizmo();
         }
     });
-
-    // 🛠️ Setup Gizmo
-    const bookGizmo = new TransformControls(camera, renderer.domElement);
-    bookGizmo.addEventListener('dragging-changed', function (event) {
-        controls.enabled = !event.value;
-    });
-    bookGizmo.addEventListener('change', () => {
-        if (bookRoot) {
-            console.log(`📖 BOOK: pos(${bookRoot.position.x.toFixed(3)}, ${bookRoot.position.y.toFixed(3)}, ${bookRoot.position.z.toFixed(3)}) rot(${bookRoot.rotation.x.toFixed(3)}, ${bookRoot.rotation.y.toFixed(3)}, ${bookRoot.rotation.z.toFixed(3)}) scale(${bookRoot.scale.x.toFixed(3)})`);
-        }
-    });
-    scene.add(bookGizmo);
 
     // ==========================================
     // 8. 🔄 RENDER LOOP & RESIZE
@@ -1113,6 +1087,87 @@ if (typeof window !== 'undefined') {
     window.getHandsHidden = getHandsHidden;
 }
 
+export function toggleBookGizmo(forceState = null) {
+    if (!bookRoot) return false;
+    const shouldOpen = forceState !== null ? Boolean(forceState) : !bookGizmoOpen;
+    bookGizmoOpen = shouldOpen;
+    const gizmoHud = document.getElementById('book-gizmo-hud');
+
+    if (shouldOpen) {
+        setGizmoActive(true);
+        if (gizmoHud) gizmoHud.style.display = 'flex';
+        syncGizmoValues();
+        console.log('🛠️ Book Gizmo panel opened.');
+        return true;
+    } else {
+        setGizmoActive(false);
+        if (gizmoHud) gizmoHud.style.display = 'none';
+        console.log('🛠️ Book Gizmo panel closed.');
+        return false;
+    }
+}
+
+/** Push bookRoot's current transform values into the HTML inputs */
+export function syncGizmoValues() {
+    if (!bookRoot) return;
+    const fields = [
+        { id: 'gizmo-px', val: bookRoot.position.x },
+        { id: 'gizmo-py', val: bookRoot.position.y },
+        { id: 'gizmo-pz', val: bookRoot.position.z },
+        { id: 'gizmo-rx', val: bookRoot.rotation.x },
+        { id: 'gizmo-ry', val: bookRoot.rotation.y },
+        { id: 'gizmo-rz', val: bookRoot.rotation.z },
+        { id: 'gizmo-sx', val: bookRoot.scale.x },
+        { id: 'gizmo-sy', val: bookRoot.scale.y },
+        { id: 'gizmo-sz', val: bookRoot.scale.z }
+    ];
+    fields.forEach(({ id, val }) => {
+        const input = document.getElementById(id);
+        if (input) input.value = val.toFixed(3);
+    });
+}
+
+/** Apply a single value to bookRoot */
+export function applyGizmoValue(field, value) {
+    if (!bookRoot) return;
+    const v = parseFloat(value);
+    if (isNaN(v)) return;
+    switch (field) {
+        case 'px': bookRoot.position.x = v; break;
+        case 'py': bookRoot.position.y = v; break;
+        case 'pz': bookRoot.position.z = v; break;
+        case 'rx': bookRoot.rotation.x = v; break;
+        case 'ry': bookRoot.rotation.y = v; break;
+        case 'rz': bookRoot.rotation.z = v; break;
+        case 'sx': bookRoot.scale.x = v; break;
+        case 'sy': bookRoot.scale.y = v; break;
+        case 'sz': bookRoot.scale.z = v; break;
+    }
+}
+
+
+
+export function getBookCoords() {
+    if (!bookRoot) return null;
+    const pos = {
+        x: Number(bookRoot.position.x.toFixed(3)),
+        y: Number(bookRoot.position.y.toFixed(3)),
+        z: Number(bookRoot.position.z.toFixed(3))
+    };
+    const rot = {
+        x: Number(bookRoot.rotation.x.toFixed(3)),
+        y: Number(bookRoot.rotation.y.toFixed(3)),
+        z: Number(bookRoot.rotation.z.toFixed(3))
+    };
+    const scale = {
+        x: Number(bookRoot.scale.x.toFixed(3)),
+        y: Number(bookRoot.scale.y.toFixed(3)),
+        z: Number(bookRoot.scale.z.toFixed(3))
+    };
+    const code = `bookRoot.position.set(${pos.x}, ${pos.y}, ${pos.z});\nbookRoot.rotation.set(${rot.x}, ${rot.y}, ${rot.z});\nbookRoot.scale.set(${scale.x}, ${scale.y}, ${scale.z});`;
+    return { pos, rot, scale, code };
+}
+
 export { 
     setManualFogDensity, 
     getManualFogDensity, 
@@ -1136,7 +1191,6 @@ export {
     toggleEquipMode,
     setHandsHidden,
     toggleHandsHidden,
-    getHandsHidden,
     toggleBookMenu
 };
 

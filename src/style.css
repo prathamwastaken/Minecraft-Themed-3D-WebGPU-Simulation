@@ -778,3 +778,113 @@ h1 {
   font-family: monospace;
   margin-top: -4px;
 }
+
+/* 🛠️ 3D Book Numeric Gizmo HUD */
+.book-gizmo-hud {
+  position: fixed;
+  top: 80px;
+  right: 16px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(22, 22, 30, 0.94);
+  border: 2px solid #555;
+  padding: 12px 14px;
+  border-radius: 6px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.1);
+  font-family: 'Minecraft', monospace;
+  color: white;
+  pointer-events: auto;
+  width: 280px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+
+.gizmo-hud-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: #f7d354;
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+.gizmo-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gizmo-section-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #888;
+  letter-spacing: 1px;
+  margin-top: 4px;
+  border-bottom: 1px solid #333;
+  padding-bottom: 2px;
+}
+
+.gizmo-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+
+.gizmo-row label {
+  font-size: 11px;
+  width: 22px;
+  text-align: right;
+  color: #ccc;
+  flex-shrink: 0;
+}
+
+.gizmo-row .stepper {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gizmo-row input[type="number"] {
+  flex: 1;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid #444;
+  color: #a4f542;
+  font-family: 'Minecraft', monospace;
+  font-size: 12px;
+  text-align: center;
+  padding: 4px;
+  border-radius: 2px;
+  -moz-appearance: textfield;
+}
+.gizmo-row input[type="number"]::-webkit-outer-spin-button,
+.gizmo-row input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.gizmo-action-group {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  justify-content: center;
+}
+
+.gizmo-close-btn {
+  background: #8b2b2b !important;
+}
+
+.gizmo-close-btn:hover {
+  background: #b53838 !important;
+}
+
+/* Fix CSS3D book page scrollbar leaking */
+.book-page {
+  overflow: hidden !important;
+}

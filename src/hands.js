@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './torch.js';
-import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot } from './book.js';
+import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot, setBookCamera } from './book.js';
 
 /**
  * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock / Torch Rig
@@ -267,6 +267,7 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
 
     // 📖 Initialize 3D Book System
     const book = initBookSystem();
+    setBookCamera(camera);
     armsGroup.add(book);
 
     // Initialize left arm and clock (starts raised in off-hand)
@@ -458,11 +459,21 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
         // Avoid .visible toggling to prevent WebGPU pipeline re-compilation lag
         if (clockHolderRef) clockHolderRef.scale.setScalar(0.000001);
         if (torchHolderRef) torchHolderRef.scale.setScalar(0.000001);
-        if (bookRoot) bookRoot.position.set(0, -0.3, -0.5);
+        
+        if (bookRoot && !isGizmoActive) {
+            // Only restore default if it was completely hidden off-screen
+            if (bookRoot.position.y <= -99) {
+                bookRoot.position.set(-0.532, 0.261, -0.152);
+                bookRoot.rotation.set(4.632, 3.131, -3.410);
+            }
+        }
     } else {
         if (clockHolderRef) clockHolderRef.scale.setScalar(0.400);
         if (torchHolderRef) torchHolderRef.scale.setScalar(1.0);
-        if (bookRoot) bookRoot.position.set(0, -100, -0.5);
+        
+        if (bookRoot && !isGizmoActive) {
+            bookRoot.position.set(0, -100, -0.5); // hide far below
+        }
     }
 
     // 2. 🎬 Smooth Arm Equip Animations
