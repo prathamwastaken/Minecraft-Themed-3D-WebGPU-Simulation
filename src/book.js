@@ -171,12 +171,25 @@ export function initBookSystem() {
             }
         }
         
-        // Setup crisp nearest-neighbor pixel texture filtering
+        // Setup crisp nearest-neighbor pixel texture filtering and ensure proper lighting
         bookModel.traverse((child) => {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
                 if (child.material) {
+                    let oldMat = child.material;
+                    if (oldMat.type !== 'MeshStandardMaterial') {
+                        child.material = new THREE.MeshStandardMaterial({
+                            color: oldMat.color || 0xffffff,
+                            map: oldMat.map || null,
+                            roughness: 0.9,
+                            metalness: 0.0,
+                            transparent: oldMat.transparent,
+                            opacity: oldMat.opacity,
+                            alphaTest: oldMat.alphaTest
+                        });
+                    }
+                    child.material.fog = false; // Prevent hands/book disappearing in thick fog
                     if (child.material.map) {
                         child.material.map.magFilter = THREE.NearestFilter;
                         child.material.map.minFilter = THREE.NearestFilter;
@@ -251,6 +264,39 @@ export function setBookOpen(isOpen) {
         leftCSS.visible = true;
         rightCSS.visible = true;
     }
+}
+
+/**
+ * Dynamically adjusts the CSS filters on the book pages so they react to
+ * time of day, campfire, and torchlight.
+ */
+export function updateBookLighting(isDark, torchIntensity) {
+    if (!leftCSS || !rightCSS || !leftCSS.element || !rightCSS.element) return;
+    
+    // Default daytime brightness
+    let brightness = 1.0;
+    let sepia = 0.0;
+    
+    if (isDark) {
+        // Base night darkness
+        brightness = 0.25;
+        
+        // Add torch light (torchIntensity ranges from 0 to ~1.0)
+        brightness += torchIntensity * 0.5;
+        sepia += torchIntensity * 0.4; // Torch warmth
+        
+        // Campfire light (assumed constant when in scene)
+        brightness += 0.35;
+        sepia += 0.25;
+    }
+    
+    // Clamp values
+    brightness = Math.min(1.1, Math.max(0.1, brightness));
+    sepia = Math.min(0.8, Math.max(0.0, sepia));
+    
+    const filterString = `brightness(${brightness}) sepia(${sepia}) hue-rotate(-5deg)`;
+    leftCSS.element.style.filter = filterString;
+    rightCSS.element.style.filter = filterString;
 }
 
 export function openBookImmediate() {

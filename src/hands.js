@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './torch.js';
-import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot, setBookCamera } from './book.js';
+import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot, setBookCamera, updateBookLighting } from './book.js';
 
 /**
  * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock / Torch Rig
@@ -45,6 +45,7 @@ let targetLeftArmLift = 1.0;
 
 // Hide-hands state (user toggle to put away both arms)
 let handsHidden = false;
+let bookEquipState = 'idle'; // 'idle', 'lowering_for_book', 'raising_book', 'lowering_for_clock', 'raising_clock'
 let preHideEquipMode = 'day'; // Remember equip mode before hiding
 
 let isBookModeActive = false;
@@ -64,6 +65,16 @@ const LEFT_ARM_DOWN = {
     armRot: new THREE.Euler(0.25, -0.12, 0.40),
     clockPos: new THREE.Vector3(-0.55, -0.45, -0.122),
     clockRot: new THREE.Euler(2.8, -0.419, -3.110)
+};
+
+// Book Calibration (Left Arm driven)
+const BOOK_UP = {
+    pos: new THREE.Vector3(-0.532, 0.261, -0.152),
+    rot: new THREE.Euler(4.632, 3.131, -3.410)
+};
+const BOOK_DOWN = {
+    pos: new THREE.Vector3(-0.532, -0.6, -0.152),
+    rot: new THREE.Euler(4.632, 3.131, -3.410)
 };
 
 // Right Arm & 3D Torch UP (Dark / Night) - Mirrored from left arm for symmetric appearance
@@ -267,6 +278,7 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
 
     // 📖 Initialize 3D Book System
     const book = initBookSystem();
+    if (book) book.scale.setScalar(0.000001); // Start hidden
     setBookCamera(camera);
     armsGroup.add(book);
 
@@ -423,10 +435,9 @@ export function toggleBookMenu() {
     setBookOpen(isBookModeActive);
     
     if (isBookModeActive) {
-        // Force both arms up to hold the book
-        targetLeftArmLift = 1.0;
-        targetRightArmLift = 1.0;
+        bookEquipState = 'lowering_for_book';
     } else {
+        bookEquipState = 'lowering_for_clock';
         // Restore day/night auto mode
         manualEquipOverride = null;
     }
@@ -442,7 +453,7 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
     idleTime += delta;
 
     // 1. 🌅 Automatic Day/Night Right Arm Trigger (when dark: right arm goes up!)
-    if (!isBookModeActive && !handsHidden && manualEquipOverride === null && !isGizmoActive) {
+    if (!handsHidden && manualEquipOverride === null && !isGizmoActive) {
         const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'thunderstorm');
         const desiredMode = isDark ? 'night' : 'day';
         if (desiredMode !== currentEquipMode) {
@@ -452,27 +463,41 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
         }
     }
 
-    if (isBookModeActive) {
-        // Override for holding the book
+    // 📖 Book Equip Animation State Machine (Left Arm Only)
+    if (bookEquipState === 'lowering_for_book') {
+        targetLeftArmLift = 0.0;
+        if (leftArmLift < 0.05) {
+            // Swap items while arm is off-screen
+            if (clockHolderRef) clockHolderRef.scale.setScalar(0.000001);
+            if (bookRoot) bookRoot.scale.set(0.9, 0.9, 0.9);
+            bookEquipState = 'raising_book';
+            targetLeftArmLift = 1.0;
+        }
+    } else if (bookEquipState === 'raising_book') {
         targetLeftArmLift = 1.0;
-        targetRightArmLift = 1.0;
-        // Avoid .visible toggling to prevent WebGPU pipeline re-compilation lag
-        if (clockHolderRef) clockHolderRef.scale.setScalar(0.000001);
-        if (torchHolderRef) torchHolderRef.scale.setScalar(0.000001);
-        
-        if (bookRoot && !isGizmoActive) {
-            // Only restore default if it was completely hidden off-screen
-            if (bookRoot.position.y <= -99) {
-                bookRoot.position.set(-0.532, 0.261, -0.152);
-                bookRoot.rotation.set(4.632, 3.131, -3.410);
-            }
+        if (leftArmLift > 0.95) {
+            bookEquipState = 'idle';
+        }
+    } else if (bookEquipState === 'lowering_for_clock') {
+        targetLeftArmLift = 0.0;
+        if (leftArmLift < 0.05) {
+            // Swap items while arm is off-screen
+            if (clockHolderRef) clockHolderRef.scale.setScalar(0.400);
+            if (bookRoot) bookRoot.scale.setScalar(0.000001);
+            bookEquipState = 'raising_clock';
+            targetLeftArmLift = 1.0;
+        }
+    } else if (bookEquipState === 'raising_clock') {
+        targetLeftArmLift = 1.0;
+        if (leftArmLift > 0.95) {
+            bookEquipState = 'idle';
         }
     } else {
-        if (clockHolderRef) clockHolderRef.scale.setScalar(0.400);
-        if (torchHolderRef) torchHolderRef.scale.setScalar(1.0);
-        
-        if (bookRoot && !isGizmoActive) {
-            bookRoot.position.set(0, -100, -0.5); // hide far below
+        // Idle state: Left arm always up by default, unless hands are hidden
+        if (handsHidden) {
+            targetLeftArmLift = 0.0;
+        } else {
+            targetLeftArmLift = 1.0;
         }
     }
 
@@ -500,6 +525,14 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
         clockHolderRef.rotation.y = THREE.MathUtils.lerp(LEFT_ARM_DOWN.clockRot.y, LEFT_ARM_UP.clockRot.y, tLeft);
         clockHolderRef.rotation.z = THREE.MathUtils.lerp(LEFT_ARM_DOWN.clockRot.z, LEFT_ARM_UP.clockRot.z, tLeft);
     }
+    
+    // 📖 Apply book positions (lerp between DOWN and UP along with the left arm)
+    if (bookRoot && !isGizmoActive) {
+        bookRoot.position.lerpVectors(BOOK_DOWN.pos, BOOK_UP.pos, tLeft);
+        bookRoot.rotation.x = THREE.MathUtils.lerp(BOOK_DOWN.rot.x, BOOK_UP.rot.x, tLeft);
+        bookRoot.rotation.y = THREE.MathUtils.lerp(BOOK_DOWN.rot.y, BOOK_UP.rot.y, tLeft);
+        bookRoot.rotation.z = THREE.MathUtils.lerp(BOOK_DOWN.rot.z, BOOK_UP.rot.z, tLeft);
+    }
 
     // 4. 📐 Apply right arm + torch positions (lerp between DOWN and UP)
     if (rightArmMesh) {
@@ -521,6 +554,11 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
     
     // 📖 Update Book Animation
     updateBookAnimation(delta);
+    
+    // Evaluate lighting for the book pages
+    const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'thunderstorm');
+    const torchIntensity = (getTorchLight() && getTorchLight().intensity) ? getTorchLight().intensity : 0;
+    updateBookLighting(isDark, torchIntensity);
 
     // Pause breathing and inertia sway while developer is actively transforming/posing limbs with gizmo
     if (isGizmoActive) return;
