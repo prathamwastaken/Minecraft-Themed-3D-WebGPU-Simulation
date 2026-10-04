@@ -70,11 +70,11 @@ const LEFT_ARM_DOWN = {
 // Book Calibration (Left Arm driven)
 const BOOK_UP = {
     pos: new THREE.Vector3(-0.532, 0.261, -0.152),
-    rot: new THREE.Euler(4.632, 3.131, -3.410)
+    rot: new THREE.Euler(4.632, 3.131, -3.46)
 };
 const BOOK_DOWN = {
     pos: new THREE.Vector3(-0.532, -0.6, -0.152),
-    rot: new THREE.Euler(4.632, 3.131, -3.410)
+    rot: new THREE.Euler(4.632, 3.131, -3.46)
 };
 
 // Right Arm & 3D Torch UP (Dark / Night) - Mirrored from left arm for symmetric appearance
@@ -469,7 +469,7 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
         if (leftArmLift < 0.05) {
             // Swap items while arm is off-screen
             if (clockHolderRef) clockHolderRef.scale.setScalar(0.000001);
-            if (bookRoot) bookRoot.scale.set(0.9, 0.9, 0.9);
+            if (bookRoot) bookRoot.scale.set(1.1, 0.9, 1.05);
             bookEquipState = 'raising_book';
             targetLeftArmLift = 1.0;
         }

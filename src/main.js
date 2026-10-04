@@ -655,10 +655,10 @@ const setupBookGizmoHUD = () => {
             applyGizmoValue('pz', -0.152);
             applyGizmoValue('rx', 4.632);
             applyGizmoValue('ry', 3.131);
-            applyGizmoValue('rz', -3.410);
-            applyGizmoValue('sx', 0.9);
+            applyGizmoValue('rz', -3.46);
+            applyGizmoValue('sx', 1.1);
             applyGizmoValue('sy', 0.9);
-            applyGizmoValue('sz', 0.9);
+            applyGizmoValue('sz', 1.05);
             syncGizmoValues(); // update inputs
         });
     }

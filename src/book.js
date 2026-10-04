@@ -708,13 +708,16 @@ export function updateRightPageForecast(forecastData) {
 
 const createLeftPageTexture = () => {
     leftPageCanvas = document.createElement('canvas');
-    leftPageCanvas.width = 1360;
-    leftPageCanvas.height = 1840;
+    leftPageCanvas.width = 2720; // 680 * 4
+    leftPageCanvas.height = 3680; // 920 * 4
     leftPageCtx = leftPageCanvas.getContext('2d');
-    leftPageCtx.scale(2, 2);
+    leftPageCtx.imageSmoothingEnabled = true;
+    leftPageCtx.imageSmoothingQuality = 'high';
+    leftPageCtx.scale(4, 4);
 
     leftPageTex = new THREE.CanvasTexture(leftPageCanvas);
-    leftPageTex.minFilter = THREE.LinearMipmapLinearFilter;
+    leftPageTex.generateMipmaps = false;
+    leftPageTex.minFilter = THREE.LinearFilter;
     leftPageTex.magFilter = THREE.LinearFilter;
     leftPageTex.anisotropy = 16;
     leftPageTex.colorSpace = THREE.SRGBColorSpace;
@@ -725,13 +728,16 @@ const createLeftPageTexture = () => {
 
 const createRightPageTexture = () => {
     rightPageCanvas = document.createElement('canvas');
-    rightPageCanvas.width = 1360;
-    rightPageCanvas.height = 1840;
+    rightPageCanvas.width = 2720; // 680 * 4
+    rightPageCanvas.height = 3680; // 920 * 4
     rightPageCtx = rightPageCanvas.getContext('2d');
-    rightPageCtx.scale(2, 2);
+    rightPageCtx.imageSmoothingEnabled = true;
+    rightPageCtx.imageSmoothingQuality = 'high';
+    rightPageCtx.scale(4, 4);
 
     rightPageTex = new THREE.CanvasTexture(rightPageCanvas);
-    rightPageTex.minFilter = THREE.LinearMipmapLinearFilter;
+    rightPageTex.generateMipmaps = false;
+    rightPageTex.minFilter = THREE.LinearFilter;
     rightPageTex.magFilter = THREE.LinearFilter;
     rightPageTex.anisotropy = 16;
     rightPageTex.colorSpace = THREE.SRGBColorSpace;
@@ -748,10 +754,10 @@ export function initBookSystem() {
     bookRoot.name = 'BookRoot';
     
     // Scale and position for holding in hands
-    bookRoot.scale.set(0.9, 0.9, 0.9);
+    bookRoot.scale.set(1.1, 0.9, 1.05);
     // User-calibrated coordinates
     bookRoot.position.set(-0.532, 0.261, -0.152);
-    bookRoot.rotation.set(4.632, 3.131, -3.410);
+    bookRoot.rotation.set(4.632, 3.131, -3.46);
     
     // Asynchronously load the 3D GLB model
     const loader = new GLTFLoader();
