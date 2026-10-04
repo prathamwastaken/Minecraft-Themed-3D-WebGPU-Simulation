@@ -250,9 +250,20 @@ export async function initScene() {
     // ==========================================
     // 2. 🎥 CAMERA (First-Person Eyes)
     // ==========================================
+    const BASE_ASPECT = 16 / 9;
+    const BASE_FOV = 80.0;
+    const initialAspect = window.innerWidth / window.innerHeight;
+    let initialFov = BASE_FOV;
+    
+    if (initialAspect < BASE_ASPECT) {
+        const cameraHeight = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+        const adjustedHeight = cameraHeight * (BASE_ASPECT / initialAspect);
+        initialFov = THREE.MathUtils.radToDeg(Math.atan(adjustedHeight)) * 2;
+    }
+
     const camera = new THREE.PerspectiveCamera(
-        80.0,
-        window.innerWidth / window.innerHeight,
+        initialFov,
+        initialAspect,
         0.1,
         4000
     );
@@ -547,6 +558,15 @@ export async function initScene() {
         const width = window.innerWidth;
         const height = window.innerHeight;
         camera.aspect = width / height;
+        
+        if (camera.aspect < BASE_ASPECT) {
+            const cameraHeight = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+            const adjustedHeight = cameraHeight * (BASE_ASPECT / camera.aspect);
+            camera.fov = THREE.MathUtils.radToDeg(Math.atan(adjustedHeight)) * 2;
+        } else {
+            camera.fov = BASE_FOV;
+        }
+        
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
     });
