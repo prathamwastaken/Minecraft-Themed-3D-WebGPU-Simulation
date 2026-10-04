@@ -1112,6 +1112,7 @@ export function openBookImmediate() {
     if (rightCoverPivot) rightCoverPivot.rotation.z = foldRad;
     if (leftPageMesh) leftPageMesh.visible = true;
     if (rightPageMesh) rightPageMesh.visible = true;
+    updateBookSearchOverlayVisibility();
 }
 
 export function closeBookImmediate() {
