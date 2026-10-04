@@ -48,7 +48,7 @@ let handsHidden = false;
 let bookEquipState = 'idle'; // 'idle', 'lowering_for_book', 'raising_book', 'lowering_for_clock', 'raising_clock'
 let preHideEquipMode = 'day'; // Remember equip mode before hiding
 
-let isBookModeActive = true;
+let isBookModeActive = false;
 
 // 📐 Calibrated Poses (arm spacing baked in with 0.170 spread offset)
 // Left Arm & Clock UP: Held up steadily in off-hand

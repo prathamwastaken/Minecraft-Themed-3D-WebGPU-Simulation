@@ -1,6 +1,7 @@
 import { setClockTimeTo, setWeatherCondition } from "./scene";
 import { setMoonPhaseForDate } from "./celestial";
 import { updateLeftPageWeather, updateRightPageForecast } from "./book";
+import { toggleBookMenu } from "./hands.js";
 
 export function initWeatherApp() {
     getWeather();
@@ -208,19 +209,23 @@ async function fetchSuggestions(query) {
 function getUserLocation() {
     if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
-            (position) => {
+            async (position) => {
                 const latitude = position.coords.latitude;
                 const longitude = position.coords.longitude;
-                fetchWeatherByCoords(latitude, longitude);
+                await fetchWeatherByCoords(latitude, longitude);
+                // Open book automatically after loading local weather
+                toggleBookMenu();
             },
             (error) => {
                 cityName.textContent = `Location access denied, Loading default world`;
                 fetchWeather("Mumbai");
+                // User denied permission, open the book for manual search
+                toggleBookMenu();
             }
         );
     } else {
-
         fetchWeather("Mumbai");
+        toggleBookMenu();
     }
 }
 
