@@ -256,8 +256,9 @@ export async function initScene() {
     let initialFov = BASE_FOV;
     
     if (initialAspect < BASE_ASPECT) {
+        const extraPadding = 1.08; // 8% extra FOV to ensure book fully fits on 4:3 iPads
         const cameraHeight = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
-        const adjustedHeight = cameraHeight * (BASE_ASPECT / initialAspect);
+        const adjustedHeight = cameraHeight * (BASE_ASPECT / initialAspect) * extraPadding;
         initialFov = THREE.MathUtils.radToDeg(Math.atan(adjustedHeight)) * 2;
     }
 
@@ -560,8 +561,9 @@ export async function initScene() {
         camera.aspect = width / height;
         
         if (camera.aspect < BASE_ASPECT) {
+            const extraPadding = 1.08; // 8% extra FOV
             const cameraHeight = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
-            const adjustedHeight = cameraHeight * (BASE_ASPECT / camera.aspect);
+            const adjustedHeight = cameraHeight * (BASE_ASPECT / camera.aspect) * extraPadding;
             camera.fov = THREE.MathUtils.radToDeg(Math.atan(adjustedHeight)) * 2;
         } else {
             camera.fov = BASE_FOV;
