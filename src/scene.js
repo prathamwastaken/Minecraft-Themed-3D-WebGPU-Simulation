@@ -267,7 +267,7 @@ export async function initScene() {
         antialias: true
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
     await renderer.init();
     rendererRef = renderer;
 
@@ -347,8 +347,7 @@ export async function initScene() {
     // ==========================================
     scene.add(camera);
 
-    // ==========================================
-    // 7. 🎮 CONTROLS & HOTKEYS
+    // 7. 🎮 CONTROLS & HOTKEYS (Camera Locked)
     // ==========================================
 
 
@@ -357,6 +356,11 @@ export async function initScene() {
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
     controls.maxPolarAngle = Math.PI; // Full free rotation
+    // Fully lock camera and disable all mouse/scroll/touch navigation
+    controls.enabled = false;
+    controls.enableRotate = false;
+    controls.enableZoom = false;
+    controls.enablePan = false;
     controls.saveState();
 
     function logCameraCoords() {
@@ -389,7 +393,7 @@ export async function initScene() {
         if (key === 'c') {
             logCameraCoords();
         }
-        if (key === 'a') controls.autoRotate = !controls.autoRotate;
+        // if (key === 'a') controls.autoRotate = !controls.autoRotate;
         
         // 🛠️ Developer Gizmo for Book (Press G to toggle)
         if (key === 'g') {

@@ -186,21 +186,27 @@ function renderWeatherTabRight(ctx, forecastData) {
     drawPageHeader(ctx, "5-DAY FORECAST");
 
     const drawDay = (day, icon, temp, x, y) => {
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
         ctx.fillRect(x - 80, y, 160, 220);
         ctx.strokeStyle = '#b39b76';
         ctx.lineWidth = 6;
         ctx.strokeRect(x - 80, y, 160, 220);
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#1f1610';
-        ctx.font = 'bold 32px "Minecraft"';
+        // Minecraft crisp pixel shadow for high contrast & clarity
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.font = 'bold 34px "Minecraft"';
+        ctx.fillText(day, x + 2, y + 22);
+        ctx.fillStyle = '#110d0a';
         ctx.fillText(day, x, y + 20);
         
-        ctx.font = '64px "Minecraft"';
+        ctx.font = '70px "Minecraft"';
         ctx.fillText(icon, x, y + 70);
         
-        ctx.font = 'bold 28px "Minecraft"';
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.font = 'bold 32px "Minecraft"';
+        ctx.fillText(temp, x + 2, y + 162);
+        ctx.fillStyle = '#110d0a';
         ctx.fillText(temp, x, y + 160);
     };
 
@@ -716,8 +722,8 @@ const createLeftPageTexture = () => {
     leftPageCtx.scale(4, 4);
 
     leftPageTex = new THREE.CanvasTexture(leftPageCanvas);
-    leftPageTex.generateMipmaps = false;
-    leftPageTex.minFilter = THREE.LinearFilter;
+    leftPageTex.generateMipmaps = true;
+    leftPageTex.minFilter = THREE.LinearMipmapLinearFilter;
     leftPageTex.magFilter = THREE.LinearFilter;
     leftPageTex.anisotropy = 16;
     leftPageTex.colorSpace = THREE.SRGBColorSpace;
@@ -736,8 +742,8 @@ const createRightPageTexture = () => {
     rightPageCtx.scale(4, 4);
 
     rightPageTex = new THREE.CanvasTexture(rightPageCanvas);
-    rightPageTex.generateMipmaps = false;
-    rightPageTex.minFilter = THREE.LinearFilter;
+    rightPageTex.generateMipmaps = true;
+    rightPageTex.minFilter = THREE.LinearMipmapLinearFilter;
     rightPageTex.magFilter = THREE.LinearFilter;
     rightPageTex.anisotropy = 16;
     rightPageTex.colorSpace = THREE.SRGBColorSpace;
