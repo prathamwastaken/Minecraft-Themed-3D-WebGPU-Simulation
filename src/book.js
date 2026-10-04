@@ -275,70 +275,335 @@ function renderWeatherTabRight(ctx, forecastData) {
 }
 
 // ----------------------------------------------------
-// TAB 1: HOURLY TIMELINE
+// TAB 1 (INDEX 1): DIGITAL CLOCK & ATMOSPHERE
 // ----------------------------------------------------
-function renderHourlyTab(ctx, isRightPage, forecastData) {
+function renderClockTabLeft(ctx, weatherData) {
     drawParchmentBackground(ctx);
-    const subtitle = isRightPage ? "HOURS 12 - 24" : "NEXT 12 HOURS";
-    drawPageHeader(ctx, "HOURLY TIMELINE", subtitle);
+    drawPageHeader(ctx, "WORLD CLOCK", "LOCAL SOLAR TIME");
 
-    const list = forecastData?.list || [];
-    const startIndex = isRightPage ? 4 : 0;
-    const slots = list.slice(startIndex, startIndex + 4);
+    const utc = Date.now() + (new Date().getTimezoneOffset() * 60000);
+    const cityDate = new Date(utc + (weatherData?.timezone || 0) * 1000);
+    const hours = cityDate.getHours();
+    const mins = cityDate.getMinutes();
+    const period = hours >= 12 ? "PM" : "AM";
+    const displayHours = hours % 12 || 12;
+    const timeStr = `${String(displayHours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+    const dateStr = cityDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+    const cityName = weatherData?.name?.toUpperCase() || "MUMBAI";
 
-    const drawHourCard = (item, y) => {
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
-        ctx.fillRect(80, y, 520, 115);
+    let cycleName = "MIDDAY ☀️";
+    if (hours >= 5 && hours < 8) cycleName = "DAWN 🌅";
+    else if (hours >= 8 && hours < 17) cycleName = "DAYTIME ☀️";
+    else if (hours >= 17 && hours < 20) cycleName = "DUSK 🌇";
+    else cycleName = "NIGHT 🌙";
+
+    // Big Digital Clock Frame (Dark Obsidian with double gold border)
+    ctx.fillStyle = '#140f0a';
+    ctx.fillRect(80, 200, 520, 235);
+    ctx.strokeStyle = '#8e6c43';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(80, 200, 520, 235);
+    ctx.strokeStyle = '#ceb38a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(92, 212, 496, 211);
+
+    // Glowing Digital Clock Display
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.25)';
+    ctx.font = 'bold 96px "Minecraft"';
+    ctx.fillText(timeStr, 314, 248);
+
+    // Main digits in glowing Minecraft Emerald Green
+    ctx.fillStyle = '#4ade80';
+    ctx.fillText(timeStr, 310, 244);
+
+    // Period badge [ AM / PM ]
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(465, 252, 95, 54);
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(465, 252, 95, 54);
+
+    ctx.font = 'bold 36px "Minecraft"';
+    ctx.fillStyle = '#4ade80';
+    ctx.fillText(period, 512, 263);
+
+    // City & Cycle indicator inside clock
+    ctx.font = 'bold 28px "Minecraft"';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText(`${cityName} • ${cycleName}`, 340, 365);
+
+    // Info Cards below Clock
+    const drawCard = (label, value, icon, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(80, y, 520, 105);
         ctx.strokeStyle = '#b39b76';
         ctx.lineWidth = 6;
-        ctx.strokeRect(80, y, 520, 115);
+        ctx.strokeRect(80, y, 520, 105);
 
-        let timeStr = "--:--";
-        let tempStr = "--°";
-        let iconStr = "☀️";
-        let condStr = "Clear";
-        let popStr = "0%";
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 32px "Minecraft"';
+        ctx.fillText(label, 110, y + 20);
 
-        if (item) {
-            const d = new Date(item.dt * 1000);
-            timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            tempStr = Math.round(item.main.temp) + "°C";
-            iconStr = getWeatherEmoji(item.weather?.[0]?.main);
-            condStr = item.weather?.[0]?.description?.toUpperCase() || "CLEAR";
-            popStr = Math.round((item.pop || 0) * 100) + "%";
-        }
+        ctx.font = 'bold 28px "Minecraft"';
+        ctx.fillStyle = '#6b4f2c';
+        ctx.fillText(value, 110, y + 60);
+
+        ctx.textAlign = 'right';
+        ctx.font = '54px "Minecraft"';
+        ctx.fillText(icon, 570, y + 22);
+    };
+
+    drawCard("DATE", dateStr, "📅", 465);
+    const tzHours = weatherData?.timezone ? Math.floor(weatherData.timezone / 3600) : 5;
+    const tzMins = weatherData?.timezone ? Math.abs((weatherData.timezone % 3600) / 60) : 30;
+    const tzSign = tzHours >= 0 ? '+' : '-';
+    drawCard("TIMEZONE OFFSET", `UTC ${tzSign}${Math.abs(tzHours)}:${String(tzMins).padStart(2, '0')}`, "🌐", 595);
+    drawCard("3D DIAL SYNC", "CLOCK MODEL AUTO-SYNCED", "⏱️", 725);
+}
+
+function renderAtmosphereTabRight(ctx, weatherData) {
+    drawParchmentBackground(ctx);
+    drawPageHeader(ctx, "ATMOSPHERE", "WEATHER METRICS");
+
+    const temp = weatherData?.main?.temp ? Math.round(weatherData.main.temp) + "°C" : "30°C";
+    const feels = weatherData?.main?.feels_like ? Math.round(weatherData.main.feels_like) + "°C" : "32°C";
+    const humidity = weatherData?.main?.humidity ? weatherData.main.humidity + "%" : "58%";
+    const windSpeed = weatherData?.wind?.speed ? weatherData.wind.speed + " m/s" : "3.9 m/s";
+    const windDeg = weatherData?.wind?.deg !== undefined ? weatherData.wind.deg + "°" : "300°";
+    const pressure = weatherData?.main?.pressure ? weatherData.main.pressure + " hPa" : "1012 hPa";
+    const visibilityKm = weatherData?.visibility ? (weatherData.visibility / 1000).toFixed(1) + " KM" : "10.0 KM";
+    const chunks = weatherData?.visibility ? Math.round(weatherData.visibility / 16) + " BLOCKS" : "625 BLOCKS";
+    const clouds = weatherData?.clouds?.all !== undefined ? weatherData.clouds.all + "%" : "3%";
+
+    const drawMetricRow = (label, val, icon, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(80, y, 520, 92);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, y, 92, 92);
+        ctx.strokeRect(80, y, 520, 92);
+
+        ctx.textAlign = 'center';
+        ctx.font = '46px "Minecraft"';
+        ctx.fillText(icon, 126, y + 20);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText(label, 190, y + 16);
+
+        ctx.font = 'bold 28px "Minecraft"';
+        ctx.fillStyle = '#6b4f2c';
+        ctx.fillText(val, 190, y + 52);
+    };
+
+    drawMetricRow("TEMPERATURE", `ACTUAL: ${temp} | FEELS: ${feels}`, "🌡️", 200);
+    drawMetricRow("HUMIDITY", `${humidity} RELATIVE MOISTURE`, "💧", 305);
+    drawMetricRow("WIND HEADING", `${windSpeed} @ ${windDeg}`, "💨", 410);
+    drawMetricRow("BAROMETER", `${pressure} SEA LEVEL`, "🧭", 515);
+    drawMetricRow("VIEW DISTANCE", `${visibilityKm} (${chunks})`, "🔭", 620);
+    drawMetricRow("CLOUDINESS", `${clouds} SKY COVER`, "☁️", 725);
+}
+
+// ----------------------------------------------------
+// TAB 2 (INDEX 2): CALENDAR / EXTENDED (UNTOUCHED)
+// ----------------------------------------------------
+function renderExtendedTab(ctx, isRightPage, forecastData) {
+    drawParchmentBackground(ctx);
+    const title = isRightPage ? "WEEK HIGHLIGHTS" : "EXTENDED DAYS";
+    const subtitle = isRightPage ? "WEATHER TRENDS" : "OUTLOOK";
+    drawPageHeader(ctx, title, subtitle);
+
+    if (!isRightPage) {
+        const days = ["TOMORROW", "DAY AFTER", "IN 3 DAYS"];
+        const yStarts = [210, 380, 550];
+        
+        days.forEach((dayLabel, i) => {
+            ctx.fillStyle = 'rgba(255,255,255,0.2)';
+            ctx.fillRect(80, yStarts[i], 520, 140);
+            ctx.strokeStyle = '#b39b76';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(80, yStarts[i], 520, 140);
+
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#1f1610';
+            ctx.font = 'bold 32px "Minecraft"';
+            ctx.fillText(dayLabel, 110, yStarts[i] + 25);
+
+            ctx.font = '26px "Minecraft"';
+            ctx.fillStyle = '#6b4f2c';
+            ctx.fillText(`MILD BIOME CONDITIONS`, 110, yStarts[i] + 75);
+
+            ctx.textAlign = 'right';
+            ctx.font = '64px "Minecraft"';
+            ctx.fillText("⛅", 560, yStarts[i] + 30);
+        });
+    } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillRect(80, 210, 520, 480);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, 210, 520, 480);
 
         ctx.textAlign = 'left';
         ctx.fillStyle = '#1f1610';
         ctx.font = 'bold 36px "Minecraft"';
-        ctx.fillText(timeStr, 110, y + 22);
+        ctx.fillText("WEEK SUMMARY", 110, 240);
 
-        ctx.font = '24px "Minecraft"';
+        ctx.font = '30px "Minecraft"';
         ctx.fillStyle = '#6b4f2c';
-        ctx.fillText(condStr.length > 18 ? condStr.substring(0, 16) + '..' : condStr, 110, y + 68);
-
-        ctx.textAlign = 'center';
-        ctx.font = '54px "Minecraft"';
-        ctx.fillText(iconStr, 370, y + 28);
-
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#1f1610';
-        ctx.font = 'bold 38px "Minecraft"';
-        ctx.fillText(tempStr, 570, y + 22);
-
-        ctx.font = '24px "Minecraft"';
-        ctx.fillStyle = '#3a6ea5';
-        ctx.fillText(`💧 ${popStr}`, 570, y + 68);
-    };
-
-    const yOffsets = [210, 355, 500, 645];
-    for (let i = 0; i < 4; i++) {
-        drawHourCard(slots[i], yOffsets[i]);
+        ctx.fillText("🌡️ WARMEST: 32°C", 110, 320);
+        ctx.fillText("❄️ COLDEST: 20°C", 110, 380);
+        ctx.fillText("🌧️ RAIN DAYS: 1-2 DAYS", 110, 440);
+        ctx.fillText("💨 PEAK WIND: 16 km/h", 110, 500);
+        ctx.fillText("☀️ UV INDEX: MODERATE (5)", 110, 560);
+        ctx.fillText("🛡️ BIOME STATUS: CALM", 110, 620);
     }
 }
 
 // ----------------------------------------------------
-// TAB 2: RADAR & BIOME MAP
+// TAB 3 (INDEX 3): MOON & CELESTIAL
+// ----------------------------------------------------
+function getMoonPhaseData() {
+    const refNewMoon = new Date('2024-01-11T11:57:00Z').getTime();
+    const cycle = 29.53058770576 * 86400000;
+    const diff = (Date.now() - refNewMoon) % cycle;
+    const frac = (diff < 0 ? diff + cycle : diff) / cycle;
+    const index = Math.floor(frac * 8) % 8;
+    const phases = [
+        { name: "NEW MOON", icon: "🌑", illum: "0%" },
+        { name: "WAXING CRESCENT", icon: "🌒", illum: "25%" },
+        { name: "FIRST QUARTER", icon: "🌓", illum: "50%" },
+        { name: "WAXING GIBBOUS", icon: "🌔", illum: "75%" },
+        { name: "FULL MOON", icon: "🌕", illum: "100%" },
+        { name: "WANING GIBBOUS", icon: "🌖", illum: "75%" },
+        { name: "LAST QUARTER", icon: "🌗", illum: "50%" },
+        { name: "WANING CRESCENT", icon: "🌘", illum: "25%" }
+    ];
+    return phases[index];
+}
+
+function renderMoonTabLeft(ctx) {
+    drawParchmentBackground(ctx);
+    drawPageHeader(ctx, "LUNAR CYCLE", "MOON PHASES");
+
+    const moon = getMoonPhaseData();
+
+    // Large Moon Phase Display Box
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(80, 200, 520, 270);
+    ctx.strokeStyle = '#8e6c43';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(80, 200, 520, 270);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(92, 212, 496, 246);
+
+    // Glowing Moon Icon
+    ctx.textAlign = 'center';
+    ctx.font = '100px "Minecraft"';
+    ctx.fillText(moon.icon, 340, 240);
+
+    // Moon Phase Name
+    ctx.font = 'bold 36px "Minecraft"';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(moon.name, 340, 360);
+
+    ctx.font = 'bold 28px "Minecraft"';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`ILLUMINATION: ${moon.illum}`, 340, 410);
+
+    // Cards below moon
+    const drawMoonCard = (label, val, icon, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(80, y, 520, 100);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, y, 520, 100);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText(label, 110, y + 20);
+
+        ctx.font = 'bold 28px "Minecraft"';
+        ctx.fillStyle = '#6b4f2c';
+        ctx.fillText(val, 110, y + 58);
+
+        ctx.textAlign = 'right';
+        ctx.font = '48px "Minecraft"';
+        ctx.fillText(icon, 570, y + 22);
+    };
+
+    drawMoonCard("LUNAR ILLUMINATION", `${moon.illum} OF DISK VISIBLE`, "✨", 500);
+    drawMoonCard("3D SKY SYNC", "REAL-WORLD ASTRONOMY", "🌙", 630);
+    drawMoonCard("NIGHT MOBS", "NORMAL SPAWN RATE", "🧟", 760);
+}
+
+function renderCelestialTabRight(ctx, weatherData) {
+    drawParchmentBackground(ctx);
+    drawPageHeader(ctx, "CELESTIAL", "SOLAR & SKY PHASES");
+
+    let sunriseStr = "06:18 AM";
+    let sunsetStr = "06:24 PM";
+    if (weatherData?.sys?.sunrise && weatherData?.sys?.sunset) {
+        sunriseStr = new Date(weatherData.sys.sunrise * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        sunsetStr = new Date(weatherData.sys.sunset * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Sunrise & Sunset Cards
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(80, 200, 520, 260);
+    ctx.strokeStyle = '#b39b76';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 200, 520, 260);
+
+    ctx.textAlign = 'center';
+    ctx.font = '80px "Minecraft"';
+    ctx.fillText("🌅", 220, 230);
+    ctx.fillText("🌇", 460, 230);
+
+    ctx.font = 'bold 32px "Minecraft"';
+    ctx.fillStyle = '#110d0a';
+    ctx.fillText("SUNRISE", 220, 335);
+    ctx.fillText("SUNSET", 460, 335);
+
+    ctx.font = 'bold 30px "Minecraft"';
+    ctx.fillStyle = '#b45309';
+    ctx.fillText(sunriseStr, 220, 385);
+    ctx.fillText(sunsetStr, 460, 385);
+
+    // Detail rows below
+    const drawRow = (label, val, icon, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(80, y, 520, 95);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, y, 520, 95);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText(label, 110, y + 18);
+
+        ctx.font = 'bold 28px "Minecraft"';
+        ctx.fillStyle = '#6b4f2c';
+        ctx.fillText(val, 110, y + 54);
+
+        ctx.textAlign = 'right';
+        ctx.font = '48px "Minecraft"';
+        ctx.fillText(icon, 570, y + 20);
+    };
+
+    drawRow("DAYLIGHT LENGTH", "12 HOURS 06 MINS", "☀️", 490);
+    drawRow("SOLAR MIDDAY", "12:21 PM (ZENITH)", "🧭", 615);
+    drawRow("AURORA BOREALIS", "AUTO SYNCED (NIGHT)", "🌌", 740);
+}
+
+// ----------------------------------------------------
+// TAB 4 (INDEX 4): MAP & CITY SEARCH
 // ----------------------------------------------------
 function renderMapTabLeft(ctx, weatherData) {
     drawParchmentBackground(ctx);
@@ -383,8 +648,8 @@ function renderMapTabLeft(ctx, weatherData) {
 
     // Player marker
     ctx.textAlign = 'center';
-    ctx.font = '48px "Minecraft"';
-    ctx.fillText("📍", 340, 395);
+    ctx.font = '54px "Minecraft"';
+    ctx.fillText("📍", 340, 390);
 
     // Location Label box
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
@@ -393,283 +658,132 @@ function renderMapTabLeft(ctx, weatherData) {
     ctx.lineWidth = 4;
     ctx.strokeRect(100, 560, 480, 60);
 
-    ctx.fillStyle = '#1f1610';
+    ctx.fillStyle = '#110d0a';
     ctx.font = 'bold 30px "Minecraft"';
     ctx.fillText(`BIOME: ${cityName}`, 340, 575);
 
     // Coordinates footer
-    ctx.font = '28px "Minecraft"';
+    ctx.font = 'bold 28px "Minecraft"';
     ctx.fillStyle = '#6b4f2c';
     ctx.fillText(`COORDS: ${lat} , ${lon}`, 340, 680);
     ctx.font = '26px "Minecraft"';
     ctx.fillText(`RADAR STATUS: ACTIVE SWEEP`, 340, 730);
 }
 
-function renderMapTabRight(ctx, weatherData) {
+function renderLocationTabRight(ctx, weatherData) {
     drawParchmentBackground(ctx);
-    drawPageHeader(ctx, "ENVIRONMENT", "ATMOSPHERIC RADAR");
+    drawPageHeader(ctx, "SEARCH WORLD", "TRAVEL TO NEW BIOME");
 
-    const clouds = weatherData?.clouds?.all ?? 40;
-    const visibility = weatherData?.visibility ? (weatherData.visibility / 1000).toFixed(1) + " KM" : "10.0 KM";
-    const chunks = weatherData?.visibility ? Math.round(weatherData.visibility / 16) + " BLOCKS" : "16 CHUNKS";
-    const pressure = weatherData?.main?.pressure ? weatherData.main.pressure + " hPa" : "1012 hPa";
-    const windSpeed = weatherData?.wind?.speed ? weatherData.wind.speed + " m/s" : "3.9 m/s";
-    const windDeg = weatherData?.wind?.deg !== undefined ? weatherData.wind.deg + "°" : "300°";
+    const currentCity = weatherData?.name?.toUpperCase() || "MUMBAI";
 
-    const drawMetric = (label, value, icon, y) => {
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    // Search bar visual
+    ctx.fillStyle = '#18120c';
+    ctx.fillRect(80, 200, 520, 120);
+    ctx.strokeStyle = '#8e6c43';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 200, 520, 120);
+    ctx.strokeStyle = '#ceb38a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(90, 210, 500, 100);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 34px "Minecraft"';
+    ctx.fillText("🔍 [ TYPE CITY NAME ]", 340, 230);
+    ctx.font = '26px "Minecraft"';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText("SEARCH TO TELEPORT", 340, 275);
+
+    // Current World Status Card
+    ctx.fillStyle = 'rgba(43, 122, 62, 0.15)';
+    ctx.fillRect(80, 350, 520, 110);
+    ctx.strokeStyle = '#2b7a3e';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 350, 520, 110);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#2b7a3e';
+    ctx.font = 'bold 28px "Minecraft"';
+    ctx.fillText("CURRENT WORLD LOADED:", 110, 370);
+    ctx.fillStyle = '#110d0a';
+    ctx.font = 'bold 38px "Minecraft"';
+    ctx.fillText(`${currentCity} 📍`, 110, 410);
+
+    // Instruction Box
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(80, 490, 520, 300);
+    ctx.strokeStyle = '#b39b76';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(80, 490, 520, 300);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#110d0a';
+    ctx.font = 'bold 30px "Minecraft"';
+    ctx.fillText("TRAVEL INSTRUCTIONS:", 110, 520);
+
+    ctx.font = 'bold 28px "Minecraft"';
+    ctx.fillStyle = '#6b4f2c';
+    ctx.fillText("1. USE SEARCH BAR AT TOP", 110, 575);
+    ctx.fillText("2. AUTOCOMPLETE SUGGESTS CITIES", 110, 630);
+    ctx.fillText("3. PRESS ENTER TO FETCH WEATHER", 110, 685);
+    ctx.fillText("4. 3D BOOK & WORLD AUTO-SYNC", 110, 740);
+}
+
+// ----------------------------------------------------
+// TAB 5 (INDEX 5): SETTINGS (UNTOUCHED)
+// ----------------------------------------------------
+function renderSettingsTabLeft(ctx) {
+    drawParchmentBackground(ctx);
+    drawPageHeader(ctx, "SETTINGS", "GAME PREFERENCES");
+
+    const drawSetting = (label, val, y) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
         ctx.fillRect(80, y, 520, 100);
         ctx.strokeStyle = '#b39b76';
         ctx.lineWidth = 6;
         ctx.strokeRect(80, y, 520, 100);
 
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#1f1610';
-        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 32px "Minecraft"';
         ctx.fillText(label, 110, y + 20);
 
-        ctx.font = '24px "Minecraft"';
+        ctx.font = 'bold 28px "Minecraft"';
         ctx.fillStyle = '#6b4f2c';
-        ctx.fillText(value, 110, y + 58);
-
-        ctx.textAlign = 'right';
-        ctx.font = '48px "Minecraft"';
-        ctx.fillText(icon, 570, y + 22);
+        ctx.fillText(val, 110, y + 58);
     };
 
-    drawMetric("CLOUD DENSITY", `${clouds}% OVERCAST`, "☁️", 210);
-    drawMetric("VIEW DISTANCE", `${visibility} (${chunks})`, "🔭", 345);
-    drawMetric("BAROMETER", `${pressure} SEA LEVEL`, "🧭", 480);
-    drawMetric("WIND HEADING", `${windSpeed} @ ${windDeg}`, "💨", 615);
+    drawSetting("RENDER DISTANCE", "16 CHUNKS (BALANCED)", 220);
+    drawSetting("GRAPHICS TIER", "FANCY PARTICLES", 355);
+    drawSetting("SHADER MODE", "SOFT BLOOM ACTIVE", 490);
+    drawSetting("AUDIO AMBIENCE", "CAMPFIRE & RAIN ON", 625);
 }
 
-// ----------------------------------------------------
-// TAB 3: EXTENDED FORECAST
-// ----------------------------------------------------
-function renderExtendedTab(ctx, isRightPage, forecastData) {
+function renderSettingsTabRight(ctx) {
     drawParchmentBackground(ctx);
-    const title = isRightPage ? "WEEK HIGHLIGHTS" : "EXTENDED DAYS";
-    const subtitle = isRightPage ? "WEATHER TRENDS" : "OUTLOOK";
-    drawPageHeader(ctx, title, subtitle);
+    drawPageHeader(ctx, "VIDEO SETTINGS", "CALIBRATION");
 
-    if (!isRightPage) {
-        // Left page: Next 3 days detailed list
-        const days = ["TOMORROW", "DAY AFTER", "IN 3 DAYS"];
-        const yStarts = [210, 380, 550];
-        
-        days.forEach((dayLabel, i) => {
-            ctx.fillStyle = 'rgba(255,255,255,0.2)';
-            ctx.fillRect(80, yStarts[i], 520, 140);
-            ctx.strokeStyle = '#b39b76';
-            ctx.lineWidth = 6;
-            ctx.strokeRect(80, yStarts[i], 520, 140);
-
-            ctx.textAlign = 'left';
-            ctx.fillStyle = '#1f1610';
-            ctx.font = 'bold 32px "Minecraft"';
-            ctx.fillText(dayLabel, 110, yStarts[i] + 25);
-
-            ctx.font = '26px "Minecraft"';
-            ctx.fillStyle = '#6b4f2c';
-            ctx.fillText(`MILD BIOME CONDITIONS`, 110, yStarts[i] + 75);
-
-            ctx.textAlign = 'right';
-            ctx.font = '64px "Minecraft"';
-            ctx.fillText("⛅", 560, yStarts[i] + 30);
-        });
-    } else {
-        // Right page: Weekly Highlights
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
-        ctx.fillRect(80, 210, 520, 480);
-        ctx.strokeStyle = '#b39b76';
-        ctx.lineWidth = 6;
-        ctx.strokeRect(80, 210, 520, 480);
-
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#1f1610';
-        ctx.font = 'bold 36px "Minecraft"';
-        ctx.fillText("WEEK SUMMARY", 110, 240);
-
-        ctx.font = '30px "Minecraft"';
-        ctx.fillStyle = '#6b4f2c';
-        ctx.fillText("🌡️ WARMEST: 32°C", 110, 320);
-        ctx.fillText("❄️ COLDEST: 20°C", 110, 380);
-        ctx.fillText("🌧️ RAIN DAYS: 1-2 DAYS", 110, 440);
-        ctx.fillText("💨 PEAK WIND: 16 km/h", 110, 500);
-        ctx.fillText("☀️ UV INDEX: MODERATE (5)", 110, 560);
-        ctx.fillText("🛡️ BIOME STATUS: CALM", 110, 620);
-    }
-}
-
-// ----------------------------------------------------
-// TAB 4: ATMOSPHERE & CELESTIAL
-// ----------------------------------------------------
-function renderDetailsTab(ctx, isRightPage, weatherData) {
-    drawParchmentBackground(ctx);
-    if (!isRightPage) {
-        drawPageHeader(ctx, "ATMOSPHERE", "DEEP METRICS");
-
-        const temp = weatherData?.main?.temp ? Math.round(weatherData.main.temp) + "°C" : "30°C";
-        const feels = weatherData?.main?.feels_like ? Math.round(weatherData.main.feels_like) + "°C" : "32°C";
-        const humidity = weatherData?.main?.humidity ? weatherData.main.humidity + "%" : "58%";
-        const wind = weatherData?.wind?.speed ? weatherData.wind.speed + " m/s" : "3.9 m/s";
-        const pressure = weatherData?.main?.pressure ? weatherData.main.pressure + " hPa" : "1012 hPa";
-
-        const drawRow = (label, val, y) => {
-            ctx.fillStyle = 'rgba(255,255,255,0.2)';
-            ctx.fillRect(80, y, 520, 85);
-            ctx.strokeStyle = '#b39b76';
-            ctx.lineWidth = 6;
-            ctx.strokeRect(80, y, 520, 85);
-
-            ctx.textAlign = 'left';
-            ctx.fillStyle = '#1f1610';
-            ctx.font = 'bold 28px "Minecraft"';
-            ctx.fillText(label, 110, y + 26);
-
-            ctx.textAlign = 'right';
-            ctx.fillStyle = '#6b4f2c';
-            ctx.fillText(val, 570, y + 26);
-        };
-
-        drawRow("TEMPERATURE", temp, 210);
-        drawRow("FEELS LIKE", feels, 315);
-        drawRow("HUMIDITY", humidity, 420);
-        drawRow("WIND SPEED", wind, 525);
-        drawRow("AIR PRESSURE", pressure, 630);
-    } else {
-        drawPageHeader(ctx, "CELESTIAL", "SUN & MOON PHASES");
-
-        let sunriseStr = "06:18 AM";
-        let sunsetStr = "06:24 PM";
-        if (weatherData?.sys?.sunrise && weatherData?.sys?.sunset) {
-            sunriseStr = new Date(weatherData.sys.sunrise * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            sunsetStr = new Date(weatherData.sys.sunset * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        }
-
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
-        ctx.fillRect(80, 210, 520, 480);
-        ctx.strokeStyle = '#b39b76';
-        ctx.lineWidth = 6;
-        ctx.strokeRect(80, 210, 520, 480);
-
-        ctx.textAlign = 'center';
-        ctx.font = '72px "Minecraft"';
-        ctx.fillText("☀️", 220, 260);
-        ctx.fillText("🌙", 460, 260);
-
-        ctx.font = 'bold 30px "Minecraft"';
-        ctx.fillStyle = '#1f1610';
-        ctx.fillText("SUNRISE", 220, 360);
-        ctx.fillText("SUNSET", 460, 360);
-
-        ctx.font = '28px "Minecraft"';
-        ctx.fillStyle = '#6b4f2c';
-        ctx.fillText(sunriseStr, 220, 405);
-        ctx.fillText(sunsetStr, 460, 405);
-
-        ctx.fillStyle = '#b39b76';
-        ctx.fillRect(110, 465, 460, 4);
-
-        ctx.textAlign = 'left';
-        ctx.font = 'bold 30px "Minecraft"';
-        ctx.fillStyle = '#1f1610';
-        ctx.fillText("ASTRONOMICAL STATUS", 110, 500);
-
-        ctx.font = '26px "Minecraft"';
-        ctx.fillStyle = '#6b4f2c';
-        ctx.fillText("🌙 MOON: SYNCED TO REAL SKY", 110, 555);
-        ctx.fillText("⏱️ CLOCK: REAL WORLD TIME", 110, 605);
-    }
-}
-
-// ----------------------------------------------------
-// TAB 5: LOCATION / WORLD SELECTOR
-// ----------------------------------------------------
-function renderLocationTabLeft(ctx, weatherData) {
-    drawParchmentBackground(ctx);
-    drawPageHeader(ctx, "WORLD SELECTOR", "SAVED REALMS");
-
-    const currentCity = weatherData?.name?.toUpperCase() || "MUMBAI";
-
-    ctx.fillStyle = 'rgba(43, 122, 62, 0.15)';
-    ctx.fillRect(80, 200, 520, 110);
-    ctx.strokeStyle = '#2b7a3e';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(80, 200, 520, 110);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#2b7a3e';
-    ctx.font = 'bold 28px "Minecraft"';
-    ctx.fillText("CURRENT LOADED WORLD:", 110, 220);
-    ctx.fillStyle = '#1f1610';
-    ctx.font = 'bold 38px "Minecraft"';
-    ctx.fillText(`${currentCity} 📍`, 110, 260);
-
-    // Preset world slots
-    const presets = [
-        { name: "LONDON", country: "GB", icon: "🇬🇧" },
-        { name: "NEW YORK", country: "US", icon: "🇺🇸" },
-        { name: "TOKYO", country: "JP", icon: "🇯🇵" },
-        { name: "MUMBAI", country: "IN", icon: "🇮🇳" }
-    ];
-
-    const yOffsets = [340, 440, 540, 640];
-    presets.forEach((p, i) => {
-        ctx.fillStyle = 'rgba(255,255,255,0.2)';
-        ctx.fillRect(80, yOffsets[i], 520, 80);
-        ctx.strokeStyle = '#b39b76';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(80, yOffsets[i], 520, 80);
-
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#1f1610';
-        ctx.font = 'bold 32px "Minecraft"';
-        ctx.fillText(`${p.icon}  ${p.name}`, 110, yOffsets[i] + 24);
-
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#6b4f2c';
-        ctx.font = '26px "Minecraft"';
-        ctx.fillText(p.country, 570, yOffsets[i] + 26);
-    });
-}
-
-function renderLocationTabRight(ctx) {
-    drawParchmentBackground(ctx);
-    drawPageHeader(ctx, "SEARCH WORLD", "TRAVEL TO NEW BIOME");
-
-    // Search bar visual
-    ctx.fillStyle = 'rgba(0,0,0,0.06)';
-    ctx.fillRect(80, 210, 520, 110);
-    ctx.strokeStyle = '#8e6c43';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(80, 210, 520, 110);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#6b4f2c';
-    ctx.font = 'bold 32px "Minecraft"';
-    ctx.fillText("🔍 [ SEARCH WORLD ]", 340, 235);
-    ctx.font = '24px "Minecraft"';
-    ctx.fillText("TYPE IN CITY SEARCH BAR", 340, 280);
-
-    // Instruction Box
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.fillRect(80, 360, 520, 360);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(80, 220, 520, 480);
     ctx.strokeStyle = '#b39b76';
     ctx.lineWidth = 6;
-    ctx.strokeRect(80, 360, 520, 360);
+    ctx.strokeRect(80, 220, 520, 480);
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1f1610';
-    ctx.font = 'bold 30px "Minecraft"';
-    ctx.fillText("HOW TO TELEPORT:", 110, 395);
+    ctx.textAlign = 'center';
+    ctx.font = '72px "Minecraft"';
+    ctx.fillText("⚙️", 340, 270);
 
-    ctx.font = '26px "Minecraft"';
+    ctx.font = 'bold 36px "Minecraft"';
+    ctx.fillStyle = '#110d0a';
+    ctx.fillText("OPTIONS MENU", 340, 380);
+
+    ctx.font = 'bold 28px "Minecraft"';
     ctx.fillStyle = '#6b4f2c';
-    ctx.fillText("1. USE HUD SEARCH BOX AT TOP", 110, 460);
-    ctx.fillText("2. AUTOCOMPLETE SUGGESTS CITIES", 110, 520);
-    ctx.fillText("3. PRESS ENTER TO FETCH WEATHER", 110, 580);
-    ctx.fillText("4. 3D BOOK & WORLD AUTO-SYNC", 110, 640);
+    ctx.fillText("HOTKEYS:", 340, 440);
+    ctx.fillText("TAB / B : OPEN & CLOSE BOOK", 340, 490);
+    ctx.fillText("G : TOGGLE TRANSFORM GIZMO", 340, 540);
+    ctx.fillText("C : LOG CAMERA ANGLE", 340, 590);
+    ctx.fillText("R : RESET PERSPECTIVE", 340, 640);
 }
 
 // Central Book Rendering Dispatcher
@@ -677,29 +791,29 @@ export function renderCurrentTabPages() {
     if (!leftPageCtx || !rightPageCtx || !leftPageTex || !rightPageTex) return;
 
     switch (activeTabIndex) {
-        case 0: // Current Weather & 5-Day Forecast
+        case 0: // 1st Tab: Weather (Current & 5-Day Forecast)
             renderWeatherTabLeft(leftPageCtx, cachedWeatherData);
             renderWeatherTabRight(rightPageCtx, cachedForecastData);
             break;
-        case 1: // Hourly Timeline
-            renderHourlyTab(leftPageCtx, false, cachedForecastData);
-            renderHourlyTab(rightPageCtx, true, cachedForecastData);
+        case 1: // 2nd Tab: Clock (Digital Clock & Atmosphere Metrics)
+            renderClockTabLeft(leftPageCtx, cachedWeatherData);
+            renderAtmosphereTabRight(rightPageCtx, cachedWeatherData);
             break;
-        case 2: // Radar / Map
-            renderMapTabLeft(leftPageCtx, cachedWeatherData);
-            renderMapTabRight(rightPageCtx, cachedWeatherData);
-            break;
-        case 3: // Extended Forecast
+        case 2: // 3rd Tab: Calendar (Untouched Extended Forecast)
             renderExtendedTab(leftPageCtx, false, cachedForecastData);
             renderExtendedTab(rightPageCtx, true, cachedForecastData);
             break;
-        case 4: // Details & Atmosphere
-            renderDetailsTab(leftPageCtx, false, cachedWeatherData);
-            renderDetailsTab(rightPageCtx, true, cachedWeatherData);
+        case 3: // 4th Tab: Moon (Moon Phases & Celestial Sunrise/Sunset)
+            renderMoonTabLeft(leftPageCtx);
+            renderCelestialTabRight(rightPageCtx, cachedWeatherData);
             break;
-        case 5: // Location Selector & Search
-            renderLocationTabLeft(leftPageCtx, cachedWeatherData);
-            renderLocationTabRight(rightPageCtx);
+        case 4: // 5th Tab: Map (World Map & City Search)
+            renderMapTabLeft(leftPageCtx, cachedWeatherData);
+            renderLocationTabRight(rightPageCtx, cachedWeatherData);
+            break;
+        case 5: // 6th Tab: Settings (Untouched)
+            renderSettingsTabLeft(leftPageCtx);
+            renderSettingsTabRight(rightPageCtx);
             break;
         default:
             renderWeatherTabLeft(leftPageCtx, cachedWeatherData);
