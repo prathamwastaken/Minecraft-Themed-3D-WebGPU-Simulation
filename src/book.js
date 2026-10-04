@@ -820,10 +820,23 @@ function renderSettingsTabLeft(ctx) {
         ctx.fillText(val, 110, y + 58);
     };
 
-    drawSetting("RENDER DISTANCE", "16 CHUNKS (BALANCED)", 220);
-    drawSetting("GRAPHICS TIER", "FANCY PARTICLES", 355);
-    drawSetting("SHADER MODE", "SOFT BLOOM ACTIVE", 490);
-    drawSetting("AUDIO AMBIENCE", "CAMPFIRE & RAIN ON", 625);
+    const renderTier = localStorage.getItem('mc_render_tier') || 'low';
+    let renderText = '8 CHUNKS (FAST)';
+    if (renderTier === 'medium') renderText = '16 CHUNKS (BALANCED)';
+    if (renderTier === 'ultra') renderText = '32 CHUNKS (MAX)';
+
+    const shaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
+    let shaderText = 'SOFT BLOOM ACTIVE';
+    if (shaderMode === 'filmic') shaderText = 'FILMIC ACES ACTIVE';
+    if (shaderMode === 'off') shaderText = 'VANILLA (OFF)';
+
+    const isAudioMuted = localStorage.getItem('mc_audio_muted') === 'true';
+    const audioText = isAudioMuted ? 'MUTED' : 'CAMPFIRE & RAIN ON';
+
+    drawSetting("RENDER DISTANCE", renderText, 220);
+    drawSetting("GRAPHICS TIER", renderTier === 'low' ? 'BASIC PARTICLES' : 'FANCY PARTICLES', 355);
+    drawSetting("SHADER MODE", shaderText, 490);
+    drawSetting("AUDIO AMBIENCE", audioText, 625);
 }
 
 function renderSettingsTabRight(ctx) {

@@ -64,6 +64,9 @@ function updateActiveTierUI(tier) {
             btn.classList.remove('active');
         }
     });
+    if (typeof renderCurrentTabPages === 'function') {
+        renderCurrentTabPages();
+    }
 }
 
 updateActiveTierUI(currentTier);
@@ -121,6 +124,9 @@ function updateActiveShaderUI(mode) {
             btn.classList.remove('active');
         }
     });
+    if (typeof renderCurrentTabPages === 'function') {
+        renderCurrentTabPages();
+    }
 }
 
 const currentActiveShader = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -156,6 +162,9 @@ function updateAudioUI(muted) {
         audioToggleBtn.textContent = 'Master Sound: ON';
         audioToggleBtn.classList.remove('muted');
         audioToggleBtn.classList.add('active');
+    }
+    if (typeof renderCurrentTabPages === 'function') {
+        renderCurrentTabPages();
     }
 }
 
@@ -717,7 +726,8 @@ import {
     updateBookSearchSuggestions,
     updateBookSearchStatus,
     hideBookSearchOverlay,
-    setActiveTab
+    setActiveTab,
+    renderCurrentTabPages
 } from './book.js';
 
 const setupBookSearchOverlay = () => {
