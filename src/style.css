@@ -12,12 +12,11 @@
 
 body {
   font-family: 'Minecraft', monospace;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  padding-top: 50px;
-  align-items: center;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   background-color: #1a1a24;
   color: white;
 }
@@ -887,4 +886,9 @@ h1 {
 /* Fix CSS3D book page scrollbar leaking */
 .book-page {
   overflow: hidden !important;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.book-page::-webkit-scrollbar {
+  display: none;
 }

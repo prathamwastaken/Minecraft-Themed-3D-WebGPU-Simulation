@@ -45,8 +45,6 @@ import {
     toggleBookMenu
 } from './hands.js';
 import { bookRoot } from './book.js';
-import { CSS3DRenderer } from 'three/addons/renderers/CSS3DRenderer.js';
-
 let renderPipeline = null;
 let bookGizmoOpen = false;
 let currentShaderMode = localStorage.getItem('mc_shader_mode') || 'bloom';
@@ -145,7 +143,6 @@ let startHourFraction = 12.0;
 let targetHourFraction = 12.0;
 
 let rendererRef = null;
-let cssRendererRef = null;
 
 // ⏱️ Real-time Time Progression & Debug Simulation Engine
 let currentSimulatedHour = 12.0; // 0.0 to 24.0 (Starts at 12:00 PM Midday)
@@ -273,14 +270,6 @@ export async function initScene() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     await renderer.init();
     rendererRef = renderer;
-
-    const cssRenderer = new CSS3DRenderer();
-    cssRenderer.setSize(window.innerWidth, window.innerHeight);
-    const cssContainer = document.getElementById('css3d-container');
-    if (cssContainer) {
-        cssContainer.appendChild(cssRenderer.domElement);
-    }
-    cssRendererRef = cssRenderer;
 
     // ✨ Choice 2: Hardware TSL Bloom RenderPipeline
     try {
@@ -537,10 +526,7 @@ export async function initScene() {
 
         controls.update();
 
-        // Render CSS3D scene
-        if (cssRendererRef) {
-            cssRendererRef.render(scene, camera);
-        }
+
 
         if (currentShaderMode === 'bloom' && renderPipeline) {
             try {
@@ -562,7 +548,6 @@ export async function initScene() {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
-        if (cssRendererRef) cssRendererRef.setSize(width, height);
     });
 
     rendererRef = renderer;

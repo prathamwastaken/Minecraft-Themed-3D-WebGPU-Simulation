@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
 export let bookRoot;
 export let bookModel = null;
@@ -38,106 +37,153 @@ export function getActiveTab() {
     return activeTabIndex;
 }
 
-// Left Page HTML Content
-const createLeftPageHTML = () => {
-    const div = document.createElement('div');
-    div.className = 'book-page left-page';
-    div.style.position = 'relative';
-    div.style.width = '340px';
-    div.style.height = '460px';
-    div.style.backgroundColor = '#e5ceaa'; // Parchment base
-    div.style.border = '10px solid #ceb38a'; // Inner lighter border
-    div.style.outline = '6px solid #8e6c43'; // Outer dark wood border
-    div.style.boxSizing = 'border-box';
-    div.style.padding = '15px';
-    div.style.color = '#1f1610';
-    div.style.fontFamily = "'Minecraft', monospace";
-    div.style.pointerEvents = 'auto';
+// Left Page Canvas Texture
+const createLeftPageTexture = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 680;
+    canvas.height = 920;
+    const ctx = canvas.getContext('2d');
 
-    div.innerHTML = `
-        <div style="text-align: center; margin-top: 15px;">
-            <h1 style="margin: 0; font-size: 26px; text-shadow: 2px 2px 0px rgba(0,0,0,0.1);">TODAY'S WEATHER</h1>
-            <div style="border-bottom: 3px solid #b39b76; margin: 10px 30px;"></div>
-            
-            <div style="display: flex; align-items: center; justify-content: center; margin-top: 25px;">
-                <div style="font-size: 65px; margin-right: 15px; filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.1));">☀️</div>
-                <div style="font-size: 70px; font-weight: bold; text-shadow: 3px 3px 0px rgba(0,0,0,0.2);">18°C</div>
-            </div>
+    // Background parchment
+    ctx.fillStyle = '#e5ceaa';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Outer dark wood border
+    ctx.strokeStyle = '#8e6c43';
+    ctx.lineWidth = 24;
+    ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+    
+    // Inner lighter border
+    ctx.strokeStyle = '#ceb38a';
+    ctx.lineWidth = 20;
+    ctx.strokeRect(34, 34, canvas.width - 68, canvas.height - 68);
 
-            <div style="margin-top: 25px; font-size: 18px; font-weight: bold;">LOCATION: LONDON 📍</div>
-            <div style="margin-top: 10px; font-size: 24px; font-weight: bold;">MOSTLY SUNNY</div>
+    // Text settings
+    ctx.fillStyle = '#1f1610';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
 
-            <div style="margin-top: 30px; text-align: left; padding-left: 35px; font-size: 19px; line-height: 1.6; font-weight: bold;">
-                <div>HIGH: 22°C</div>
-                <div>LOW: 12°C</div>
-                <div>WIND: 14 km/h NW</div>
-                <div>HUMIDITY: 60%</div>
-            </div>
-        </div>
-    `;
-    return div;
+    // Title
+    ctx.font = '52px "Minecraft"';
+    // Fake shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.1)';
+    ctx.fillText("TODAY'S WEATHER", 344, 94);
+    ctx.fillStyle = '#1f1610';
+    ctx.fillText("TODAY'S WEATHER", 340, 90);
+
+    // Divider line
+    ctx.fillStyle = '#b39b76';
+    ctx.fillRect(80, 160, 520, 6);
+
+    // Icon & Temp
+    ctx.font = '130px "Minecraft"';
+    ctx.fillStyle = 'rgba(0,0,0,0.1)';
+    ctx.fillText("☀️", 238, 238); // shadow
+    ctx.fillStyle = '#1f1610';
+    ctx.fillText("☀️", 230, 230);
+    
+    ctx.font = 'bold 140px "Minecraft"';
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillText("18°C", 446, 226); // shadow
+    ctx.fillStyle = '#1f1610';
+    ctx.fillText("18°C", 440, 220);
+
+    // Location
+    ctx.font = 'bold 36px "Minecraft"';
+    ctx.fillText("LOCATION: LONDON 📍", 340, 420);
+    
+    // Condition
+    ctx.font = 'bold 48px "Minecraft"';
+    ctx.fillText("MOSTLY SUNNY", 340, 480);
+
+    // Details (Left-aligned)
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 38px "Minecraft"';
+    ctx.fillText("HIGH: 22°C", 140, 600);
+    ctx.fillText("LOW: 12°C", 140, 660);
+    ctx.fillText("WIND: 14 km/h NW", 140, 720);
+    ctx.fillText("HUMIDITY: 60%", 140, 780);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 };
 
-// Right Page HTML Content
-const createRightPageHTML = () => {
-    const div = document.createElement('div');
-    div.className = 'book-page right-page';
-    div.style.position = 'relative';
-    div.style.width = '340px';
-    div.style.height = '460px';
-    div.style.backgroundColor = '#e5ceaa'; // Parchment base
-    div.style.border = '10px solid #ceb38a'; // Inner lighter border
-    div.style.outline = '6px solid #8e6c43'; // Outer dark wood border
-    div.style.boxSizing = 'border-box';
-    div.style.padding = '15px';
-    div.style.color = '#1f1610';
-    div.style.fontFamily = "'Minecraft', monospace";
-    div.style.pointerEvents = 'auto';
+// Right Page Canvas Texture
+const createRightPageTexture = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 680;
+    canvas.height = 920;
+    const ctx = canvas.getContext('2d');
 
-    div.innerHTML = `
-        <div style="text-align: center; margin-top: 15px;">
-            <h1 style="margin: 0; font-size: 26px; text-shadow: 2px 2px 0px rgba(0,0,0,0.1);">7-DAY FORECAST</h1>
-            <div style="border-bottom: 3px solid #b39b76; margin: 10px 30px 20px 30px;"></div>
+    // Background parchment
+    ctx.fillStyle = '#e5ceaa';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Outer dark wood border
+    ctx.strokeStyle = '#8e6c43';
+    ctx.lineWidth = 24;
+    ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+    
+    // Inner lighter border
+    ctx.strokeStyle = '#ceb38a';
+    ctx.lineWidth = 20;
+    ctx.strokeRect(34, 34, canvas.width - 68, canvas.height - 68);
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 0 5px;">
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">MON</div>
-                    <div style="font-size: 32px; margin: 4px 0;">☀️</div>
-                    <div style="font-size: 15px; font-weight: bold;">21°/12°</div>
-                </div>
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">TUE</div>
-                    <div style="font-size: 32px; margin: 4px 0;">☁️</div>
-                    <div style="font-size: 15px; font-weight: bold;">20°/12°</div>
-                </div>
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">WED</div>
-                    <div style="font-size: 32px; margin: 4px 0;">🌧️</div>
-                    <div style="font-size: 15px; font-weight: bold;">16°/10°</div>
-                </div>
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">THU</div>
-                    <div style="font-size: 32px; margin: 4px 0;">⛅</div>
-                    <div style="font-size: 15px; font-weight: bold;">18°/11°</div>
-                </div>
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">FRI</div>
-                    <div style="font-size: 32px; margin: 4px 0;">☀️</div>
-                    <div style="font-size: 15px; font-weight: bold;">22°/13°</div>
-                </div>
-                <div style="outline: 4px solid #b39b76; padding: 10px 5px; background: rgba(255,255,255,0.15);">
-                    <div style="font-size: 16px; font-weight: bold;">SAT</div>
-                    <div style="font-size: 32px; margin: 4px 0;">☀️</div>
-                    <div style="font-size: 15px; font-weight: bold;">23°/14°</div>
-                </div>
-            </div>
-        </div>
-    `;
-    return div;
+    ctx.fillStyle = '#1f1610';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    // Title
+    ctx.font = '52px "Minecraft"';
+    ctx.fillStyle = 'rgba(0,0,0,0.1)';
+    ctx.fillText("7-DAY FORECAST", 344, 94);
+    ctx.fillStyle = '#1f1610';
+    ctx.fillText("7-DAY FORECAST", 340, 90);
+
+    // Divider line
+    ctx.fillStyle = '#b39b76';
+    ctx.fillRect(80, 160, 520, 6);
+
+    // Grid (2 rows, 3 columns)
+    const drawDay = (day, icon, temp, x, y) => {
+        // Box
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(x - 80, y, 160, 220);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(x - 80, y, 160, 220);
+
+        ctx.fillStyle = '#1f1610';
+        ctx.font = 'bold 32px "Minecraft"';
+        ctx.fillText(day, x, y + 20);
+        
+        ctx.font = '64px "Minecraft"';
+        ctx.fillText(icon, x, y + 70);
+        
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText(temp, x, y + 160);
+    };
+
+    drawDay("MON", "☀️", "21°/12°", 170, 240);
+    drawDay("TUE", "☁️", "20°/12°", 340, 240);
+    drawDay("WED", "🌧️", "16°/10°", 510, 240);
+    
+    drawDay("THU", "⛅", "18°/11°", 170, 500);
+    drawDay("FRI", "☀️", "22°/13°", 340, 500);
+    drawDay("SAT", "☀️", "23°/14°", 510, 500);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 };
 
-let leftCSS = null;
-let rightCSS = null;
+let leftPageMesh = null;
+let rightPageMesh = null;
 
 export function initBookSystem() {
     bookRoot = new THREE.Group();
@@ -200,19 +246,31 @@ export function initBookSystem() {
             }
         });
         
-        // Attach CSS3D Pages to the hinges so they fold perfectly with the 3D book
+        // Attach 3D Paper Meshes with CanvasTextures to the hinges
         if (leftCoverPivot && rightCoverPivot) {
-            leftCSS = new CSS3DObject(createLeftPageHTML());
-            leftCSS.scale.set(0.001, 0.001, 0.001); // 340px = 0.34m
-            leftCSS.position.set(-0.17, 0.022, 0); // Positioned right over top parchment layer
-            leftCSS.rotation.x = -Math.PI / 2;
-            leftCoverPivot.add(leftCSS);
+            const pageGeo = new THREE.PlaneGeometry(0.34, 0.46);
             
-            rightCSS = new CSS3DObject(createRightPageHTML());
-            rightCSS.scale.set(0.001, 0.001, 0.001);
-            rightCSS.position.set(0.17, 0.022, 0);
-            rightCSS.rotation.x = -Math.PI / 2;
-            rightCoverPivot.add(rightCSS);
+            const leftMat = new THREE.MeshStandardMaterial({ 
+                map: createLeftPageTexture(),
+                roughness: 0.9,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            leftPageMesh = new THREE.Mesh(pageGeo, leftMat);
+            leftPageMesh.position.set(-0.17, 0.04, 0); 
+            leftPageMesh.rotation.x = -Math.PI / 2;
+            leftCoverPivot.add(leftPageMesh);
+            
+            const rightMat = new THREE.MeshStandardMaterial({ 
+                map: createRightPageTexture(),
+                roughness: 0.9,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            rightPageMesh = new THREE.Mesh(pageGeo, rightMat);
+            rightPageMesh.position.set(0.17, 0.04, 0);
+            rightPageMesh.rotation.x = -Math.PI / 2;
+            rightCoverPivot.add(rightPageMesh);
         }
         
         // Set initial state
@@ -257,55 +315,23 @@ function onPointerDown(event) {
 
 export function setBookOpen(isOpen) {
     isBookOpen = Boolean(isOpen);
-    if (!isBookOpen && leftCSS && rightCSS) {
-        leftCSS.visible = false;
-        rightCSS.visible = false;
-    } else if (isBookOpen && leftCSS && rightCSS) {
-        leftCSS.visible = true;
-        rightCSS.visible = true;
+    if (!isBookOpen && leftPageMesh && rightPageMesh) {
+        leftPageMesh.visible = false;
+        rightPageMesh.visible = false;
+    } else if (isBookOpen && leftPageMesh && rightPageMesh) {
+        leftPageMesh.visible = true;
+        rightPageMesh.visible = true;
     }
 }
 
-/**
- * Dynamically adjusts the CSS filters on the book pages so they react to
- * time of day, campfire, and torchlight.
- */
-export function updateBookLighting(isDark, torchIntensity) {
-    if (!leftCSS || !rightCSS || !leftCSS.element || !rightCSS.element) return;
-    
-    // Default daytime brightness
-    let brightness = 1.0;
-    let sepia = 0.0;
-    
-    if (isDark) {
-        // Base night darkness
-        brightness = 0.25;
-        
-        // Add torch light (torchIntensity ranges from 0 to ~1.0)
-        brightness += torchIntensity * 0.5;
-        sepia += torchIntensity * 0.4; // Torch warmth
-        
-        // Campfire light (assumed constant when in scene)
-        brightness += 0.35;
-        sepia += 0.25;
-    }
-    
-    // Clamp values
-    brightness = Math.min(1.1, Math.max(0.1, brightness));
-    sepia = Math.min(0.8, Math.max(0.0, sepia));
-    
-    const filterString = `brightness(${brightness}) sepia(${sepia}) hue-rotate(-5deg)`;
-    leftCSS.element.style.filter = filterString;
-    rightCSS.element.style.filter = filterString;
-}
 
 export function openBookImmediate() {
     isBookOpen = true;
     const foldRad = THREE.MathUtils.degToRad(8); // 8° gentle fold
     if (leftCoverPivot) leftCoverPivot.rotation.z = -foldRad;
     if (rightCoverPivot) rightCoverPivot.rotation.z = foldRad;
-    if (leftCSS) leftCSS.visible = true;
-    if (rightCSS) rightCSS.visible = true;
+    if (leftPageMesh) leftPageMesh.visible = true;
+    if (rightPageMesh) rightPageMesh.visible = true;
 }
 
 export function closeBookImmediate() {
@@ -313,8 +339,8 @@ export function closeBookImmediate() {
     const closeRad = Math.PI / 2.05; // Closed shut
     if (leftCoverPivot) leftCoverPivot.rotation.z = -closeRad;
     if (rightCoverPivot) rightCoverPivot.rotation.z = closeRad;
-    if (leftCSS) leftCSS.visible = false;
-    if (rightCSS) rightCSS.visible = false;
+    if (leftPageMesh) leftPageMesh.visible = false;
+    if (rightPageMesh) rightPageMesh.visible = false;
 }
 
 export function updateBookAnimation(delta) {

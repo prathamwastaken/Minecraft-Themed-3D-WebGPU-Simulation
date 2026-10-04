@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { initTorchSystem, updateTorch, getTorchHolder, getTorchLight } from './torch.js';
-import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot, setBookCamera, updateBookLighting } from './book.js';
+import { initBookSystem, updateBookAnimation, setBookOpen, isBookOpen, bookRoot, setBookCamera } from './book.js';
 
 /**
  * 🧤 Authentic Minecraft Steve First-Person Arms & Held Clock / Torch Rig
@@ -555,10 +555,7 @@ export function updateFirstPersonHands(delta, camera, simulatedHour = 12.0, weat
     // 📖 Update Book Animation
     updateBookAnimation(delta);
     
-    // Evaluate lighting for the book pages
-    const isDark = (simulatedHour >= 18.2 || simulatedHour < 5.8 || weather === 'thunderstorm');
-    const torchIntensity = (getTorchLight() && getTorchLight().intensity) ? getTorchLight().intensity : 0;
-    updateBookLighting(isDark, torchIntensity);
+
 
     // Pause breathing and inertia sway while developer is actively transforming/posing limbs with gizmo
     if (isGizmoActive) return;
