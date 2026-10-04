@@ -42,7 +42,8 @@ import {
     setHandsHidden,
     toggleHandsHidden,
     getHandsHidden,
-    toggleBookMenu
+    toggleBookMenu,
+    setBookMode
 } from './hands.js';
 import { bookRoot } from './book.js';
 let renderPipeline = null;
@@ -1180,7 +1181,8 @@ export {
     toggleEquipMode,
     setHandsHidden,
     toggleHandsHidden,
-    toggleBookMenu
+    toggleBookMenu,
+    setBookMode
 };
 
 

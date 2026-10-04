@@ -431,7 +431,11 @@ function smoothLerp(current, target, delta, speed) {
 }
 
 export function toggleBookMenu() {
-    isBookModeActive = !isBookModeActive;
+    return setBookMode(!isBookModeActive);
+}
+
+export function setBookMode(active) {
+    isBookModeActive = Boolean(active);
     setBookOpen(isBookModeActive);
     
     if (isBookModeActive) {

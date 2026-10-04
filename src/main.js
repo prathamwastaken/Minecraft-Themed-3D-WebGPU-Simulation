@@ -25,6 +25,7 @@ import {
     getAuroraState,
     toggleHandsHidden,
     toggleBookMenu,
+    setBookMode,
     toggleBookGizmo,
     getBookCoords,
     syncGizmoValues,
@@ -699,7 +700,8 @@ import {
     updateBookSearchTypedText,
     updateBookSearchSuggestions,
     updateBookSearchStatus,
-    hideBookSearchOverlay
+    hideBookSearchOverlay,
+    setActiveTab
 } from './book.js';
 
 const setupBookSearchOverlay = () => {
@@ -802,12 +804,27 @@ async function triggerBookWeatherFetch(city) {
     updateBookSearchStatus('loading', `TELEPORTING TO ${city.toUpperCase()}...`);
 
     try {
+        // 1. Hide the overlay right away
+        hideBookSearchOverlay();
+        
+        // 2. Switch to the clock (puts book away, pulls clock out)
+        setBookMode(false);
+        
+        // Give the clock animation a moment to start pulling out before we change the time
+        await new Promise(r => setTimeout(r, 600));
+
+        // 3. Trigger the weather and time fetch (this will instantly start the clock and world transition)
         await fetchWeatherFromBook(city);
+        
         updateBookSearchStatus('success', `WORLD LOADED: ${city.toUpperCase()}`);
-        // Dismiss the overlay after a brief success display
-        setTimeout(() => {
-            hideBookSearchOverlay();
-        }, 1200);
+        
+        // 4. Wait for the clock and world transition to finish (around 3 seconds)
+        await new Promise(r => setTimeout(r, 3200));
+
+        // 5. Switch back to the book and automatically open the Weather tab
+        setActiveTab(0);
+        setBookMode(true);
+        
     } catch (err) {
         console.error('Book weather fetch failed:', err);
         updateBookSearchStatus('error', 'TELEPORT FAILED');
