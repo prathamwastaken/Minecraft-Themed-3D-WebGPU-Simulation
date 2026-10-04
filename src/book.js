@@ -861,9 +861,13 @@ function renderSettingsTabRight(ctx) {
     ctx.fillStyle = '#6b4f2c';
     ctx.fillText("HOTKEYS:", 340, 440);
     ctx.fillText("TAB / B : OPEN & CLOSE BOOK", 340, 490);
-    ctx.fillText("G : TOGGLE TRANSFORM GIZMO", 340, 540);
-    ctx.fillText("C : LOG CAMERA ANGLE", 340, 590);
-    ctx.fillText("R : RESET PERSPECTIVE", 340, 640);
+
+    const isDebugOn = document.getElementById('debug-hud-bar')?.style.display === 'flex';
+    if (isDebugOn) {
+        ctx.fillText("DEV HOTKEYS:", 340, 560);
+        ctx.fillText("C : LOG CAMERA ANGLE", 340, 605);
+        ctx.fillText("R : RESET PERSPECTIVE", 340, 650);
+    }
 }
 
 // Central Book Rendering Dispatcher

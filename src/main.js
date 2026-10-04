@@ -226,6 +226,10 @@ if (btnToggleDebug && debugHudBar) {
         
         btnToggleDebug.textContent = `Debug Mode: ${isHidden ? 'ON' : 'OFF'}`;
         btnToggleDebug.classList.toggle('active', isHidden);
+        
+        if (typeof renderCurrentTabPages === 'function') {
+            renderCurrentTabPages();
+        }
     });
 }
 
