@@ -48,7 +48,7 @@ let handsHidden = false;
 let bookEquipState = 'idle'; // 'idle', 'lowering_for_book', 'raising_book', 'lowering_for_clock', 'raising_clock'
 let preHideEquipMode = 'day'; // Remember equip mode before hiding
 
-let isBookModeActive = false;
+let isBookModeActive = true;
 
 // 📐 Calibrated Poses (arm spacing baked in with 0.170 spread offset)
 // Left Arm & Clock UP: Held up steadily in off-hand
@@ -278,8 +278,9 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
 
     // 📖 Initialize 3D Book System
     const book = initBookSystem();
-    if (book) book.scale.setScalar(0.000001); // Start hidden
+    if (book) book.scale.set(1.1, 0.9, 1.05); // Start visible
     setBookCamera(camera);
+    setBookOpen(true); // Ensure book knows it is open
     armsGroup.add(book);
 
     // Initialize left arm and clock (starts raised in off-hand)
@@ -289,6 +290,7 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
         clockHolderRef.position.copy(LEFT_ARM_UP.clockPos);
         clockHolderRef.rotation.copy(LEFT_ARM_UP.clockRot);
         clockHolderRef.visible = true;
+        clockHolderRef.scale.setScalar(0.000001); // Hide clock initially
     }
     if (leftArmMesh) {
         leftArmMesh.position.copy(LEFT_ARM_UP.armPos);

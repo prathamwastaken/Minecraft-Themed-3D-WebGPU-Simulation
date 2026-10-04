@@ -10,7 +10,7 @@ export let isBookOpen = false;
 // 6 interactive tabs
 export let tabs = [];
 export let defaultTabPositions = [];
-export let activeTabIndex = 0; // 0 = Current, 1 = Hourly, 2 = 7-Day, 3 = Celestial, 4 = Location, 5 = Settings
+export let activeTabIndex = 4; // 0 = Current, 1 = Hourly, 2 = 7-Day, 3 = Celestial, 4 = Location, 5 = Settings
 
 // Raycaster for clicking tabs
 const raycaster = new THREE.Raycaster();
