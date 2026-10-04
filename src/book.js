@@ -139,13 +139,15 @@ export function updateLeftPageWeather(weatherData) {
 
 const createLeftPageTexture = () => {
     leftPageCanvas = document.createElement('canvas');
-    leftPageCanvas.width = 680;
-    leftPageCanvas.height = 920;
+    leftPageCanvas.width = 1360; // 680 * 2
+    leftPageCanvas.height = 1840; // 920 * 2
     leftPageCtx = leftPageCanvas.getContext('2d');
+    leftPageCtx.scale(2, 2);
 
     leftPageTex = new THREE.CanvasTexture(leftPageCanvas);
-    leftPageTex.minFilter = THREE.LinearFilter;
+    leftPageTex.minFilter = THREE.LinearMipmapLinearFilter;
     leftPageTex.magFilter = THREE.LinearFilter;
+    leftPageTex.anisotropy = 16;
     leftPageTex.colorSpace = THREE.SRGBColorSpace;
 
     // Initial draw
@@ -157,9 +159,10 @@ const createLeftPageTexture = () => {
 // Right Page Canvas Texture
 const createRightPageTexture = () => {
     const canvas = document.createElement('canvas');
-    canvas.width = 680;
-    canvas.height = 920;
+    canvas.width = 1360;
+    canvas.height = 1840;
     const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
 
     // Background parchment
     ctx.fillStyle = '#e5ceaa';
@@ -219,8 +222,9 @@ const createRightPageTexture = () => {
     drawDay("SAT", "☀️", "23°/14°", 510, 500);
 
     const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = 16;
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
 };
