@@ -236,6 +236,24 @@
 
   </main>
 
+  <!-- 📖 Floating Book Search Overlay (Location Tab) -->
+  <div id="book-search-overlay" class="book-search-overlay">
+    <div class="book-search-header">
+      <span class="book-search-icon">🗺️</span>
+      <span class="book-search-title">TELEPORT TO BIOME</span>
+    </div>
+    <div class="book-search-input-row">
+      <span class="book-search-prefix">🔍</span>
+      <input type="text" id="book-city-input" placeholder="Type city name..." autocomplete="off" spellcheck="false" />
+    </div>
+    <ul id="book-suggestions-list" class="book-suggestions-list"></ul>
+    <div class="book-search-status" id="book-search-status">
+      <span class="book-search-status-dot"></span>
+      <span id="book-search-status-text">AWAITING COORDINATES...</span>
+    </div>
+    <div class="book-search-hint">PRESS ENTER TO FETCH WEATHER</div>
+  </div>
+
 
 </body>
 

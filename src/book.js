@@ -30,6 +30,9 @@ export function setActiveTab(index) {
         activeTabIndex = index;
         tabChangeCallbacks.forEach(cb => cb(activeTabIndex));
         console.log(`📖 Switched to Tab ${activeTabIndex + 1}`);
+        // Reset overlay dismissed state when switching tabs
+        bookSearchOverlayDismissed = false;
+        updateBookSearchOverlayVisibility();
         renderCurrentTabPages();
     }
 }
@@ -49,6 +52,14 @@ export let rightPageTex = null;
 // Cached API data
 let cachedWeatherData = null;
 let cachedForecastData = null;
+
+// Book search overlay state
+let bookSearchOverlay = null;
+let bookSearchTypedText = '';
+let bookSearchSuggestions = [];
+let bookSearchStatus = 'idle'; // 'idle' | 'loading' | 'success' | 'error'
+let bookSearchStatusMessage = 'AWAITING COORDINATES...';
+let bookSearchOverlayDismissed = false; // true after a successful search until user re-clicks
 
 const PAGE_W = 680;
 const PAGE_H = 920;
@@ -675,11 +686,12 @@ function renderLocationTabRight(ctx, weatherData) {
     drawPageHeader(ctx, "SEARCH WORLD", "TRAVEL TO NEW BIOME");
 
     const currentCity = weatherData?.name?.toUpperCase() || "MUMBAI";
+    const typedDisplay = bookSearchTypedText.length > 0 ? bookSearchTypedText.toUpperCase() : '';
 
-    // Search bar visual
+    // Active Search Input Display (reflects what user types in overlay)
     ctx.fillStyle = '#18120c';
     ctx.fillRect(80, 200, 520, 120);
-    ctx.strokeStyle = '#8e6c43';
+    ctx.strokeStyle = bookSearchTypedText.length > 0 ? '#4ade80' : '#8e6c43';
     ctx.lineWidth = 6;
     ctx.strokeRect(80, 200, 520, 120);
     ctx.strokeStyle = '#ceb38a';
@@ -687,46 +699,100 @@ function renderLocationTabRight(ctx, weatherData) {
     ctx.strokeRect(90, 210, 500, 100);
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#4ade80';
-    ctx.font = 'bold 34px "Minecraft"';
-    ctx.fillText("🔍 [ TYPE CITY NAME ]", 340, 230);
-    ctx.font = '26px "Minecraft"';
+    if (typedDisplay.length > 0) {
+        // Show what user is typing in glowing green
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 36px "Minecraft"';
+        // Truncate if too long
+        const maxChars = 16;
+        const shown = typedDisplay.length > maxChars ? typedDisplay.slice(0, maxChars) + '...' : typedDisplay;
+        ctx.fillText(`🔍 ${shown}`, 340, 238);
+        // Blinking cursor effect
+        const cursorVisible = Math.floor(Date.now() / 500) % 2 === 0;
+        if (cursorVisible) {
+            ctx.fillText('_', 340 + ctx.measureText(`🔍 ${shown}`).width / 2 + 10, 238);
+        }
+    } else {
+        ctx.fillStyle = '#5a4f3e';
+        ctx.font = 'bold 32px "Minecraft"';
+        ctx.fillText("🔍 [ TYPE CITY NAME ]", 340, 238);
+    }
+    ctx.font = '24px "Minecraft"';
     ctx.fillStyle = '#a7f3d0';
-    ctx.fillText("SEARCH TO TELEPORT", 340, 275);
+    ctx.fillText("USE THE SEARCH PANEL", 340, 280);
+
+    // Status indicator
+    let statusColor = '#8a7a62';
+    let statusText = bookSearchStatusMessage;
+    if (bookSearchStatus === 'loading') statusColor = '#f7d354';
+    else if (bookSearchStatus === 'success') statusColor = '#4ade80';
+    else if (bookSearchStatus === 'error') statusColor = '#ef4444';
+
+    ctx.fillStyle = statusColor;
+    ctx.font = 'bold 22px "Minecraft"';
+    ctx.fillText(`● ${statusText}`, 340, 338);
 
     // Current World Status Card
     ctx.fillStyle = 'rgba(43, 122, 62, 0.15)';
-    ctx.fillRect(80, 350, 520, 110);
+    ctx.fillRect(80, 370, 520, 110);
     ctx.strokeStyle = '#2b7a3e';
     ctx.lineWidth = 6;
-    ctx.strokeRect(80, 350, 520, 110);
+    ctx.strokeRect(80, 370, 520, 110);
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#2b7a3e';
     ctx.font = 'bold 28px "Minecraft"';
-    ctx.fillText("CURRENT WORLD LOADED:", 110, 370);
+    ctx.fillText("CURRENT WORLD LOADED:", 110, 390);
     ctx.fillStyle = '#110d0a';
     ctx.font = 'bold 38px "Minecraft"';
-    ctx.fillText(`${currentCity} 📍`, 110, 410);
+    ctx.fillText(`${currentCity} 📍`, 110, 435);
 
-    // Instruction Box
-    ctx.fillStyle = 'rgba(255,255,255,0.25)';
-    ctx.fillRect(80, 490, 520, 300);
-    ctx.strokeStyle = '#b39b76';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(80, 490, 520, 300);
+    // Suggestions preview (if any)
+    if (bookSearchSuggestions.length > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.fillRect(80, 510, 520, Math.min(bookSearchSuggestions.length, 4) * 65 + 55);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, 510, 520, Math.min(bookSearchSuggestions.length, 4) * 65 + 55);
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#110d0a';
-    ctx.font = 'bold 30px "Minecraft"';
-    ctx.fillText("TRAVEL INSTRUCTIONS:", 110, 520);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 26px "Minecraft"';
+        ctx.fillText("DISCOVERED BIOMES:", 110, 540);
 
-    ctx.font = 'bold 28px "Minecraft"';
-    ctx.fillStyle = '#6b4f2c';
-    ctx.fillText("1. USE SEARCH BAR AT TOP", 110, 575);
-    ctx.fillText("2. AUTOCOMPLETE SUGGESTS CITIES", 110, 630);
-    ctx.fillText("3. PRESS ENTER TO FETCH WEATHER", 110, 685);
-    ctx.fillText("4. 3D BOOK & WORLD AUTO-SYNC", 110, 740);
+        const maxSuggestions = Math.min(bookSearchSuggestions.length, 4);
+        for (let i = 0; i < maxSuggestions; i++) {
+            const y = 580 + i * 65;
+            ctx.fillStyle = 'rgba(0,0,0,0.15)';
+            ctx.fillRect(100, y, 480, 50);
+            ctx.strokeStyle = '#6b4f2c';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(100, y, 480, 50);
+
+            ctx.fillStyle = '#ceb38a';
+            ctx.font = 'bold 24px "Minecraft"';
+            ctx.fillText(`▸ ${bookSearchSuggestions[i].toUpperCase()}`, 120, y + 22);
+        }
+    } else {
+        // Instruction Box (when no suggestions)
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fillRect(80, 510, 520, 280);
+        ctx.strokeStyle = '#b39b76';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(80, 510, 520, 280);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#110d0a';
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText("TRAVEL INSTRUCTIONS:", 110, 545);
+
+        ctx.font = 'bold 26px "Minecraft"';
+        ctx.fillStyle = '#6b4f2c';
+        ctx.fillText("1. USE THE SEARCH PANEL", 110, 600);
+        ctx.fillText("2. AUTOCOMPLETE SUGGESTS", 110, 650);
+        ctx.fillText("3. PRESS ENTER TO FETCH", 110, 700);
+        ctx.fillText("4. BOOK & WORLD AUTO-SYNC", 110, 750);
+    }
 }
 
 // ----------------------------------------------------
@@ -989,24 +1055,38 @@ export function setBookCamera(camera) {
 }
 
 function onPointerDown(event) {
-    if (!isBookOpen || tabs.length === 0 || !activeCamera) return;
+    if (!isBookOpen || !activeCamera) return;
+    // Ignore clicks on the overlay itself
+    if (event.target.closest && event.target.closest('.book-search-overlay')) return;
 
     mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
 
     raycaster.setFromCamera(mouse, activeCamera);
-    const intersects = raycaster.intersectObjects(tabs, true);
 
-    if (intersects.length > 0) {
-        let hitObj = intersects[0].object;
-        while (hitObj && !tabs.includes(hitObj)) {
-            hitObj = hitObj.parent;
-        }
-        if (hitObj) {
-            const index = tabs.indexOf(hitObj);
-            if (index !== -1) {
-                setActiveTab(index);
+    // Check tab clicks
+    if (tabs.length > 0) {
+        const tabIntersects = raycaster.intersectObjects(tabs, true);
+        if (tabIntersects.length > 0) {
+            let hitObj = tabIntersects[0].object;
+            while (hitObj && !tabs.includes(hitObj)) {
+                hitObj = hitObj.parent;
             }
+            if (hitObj) {
+                const index = tabs.indexOf(hitObj);
+                if (index !== -1) {
+                    setActiveTab(index);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Check right page click to re-open search overlay on Location tab
+    if (activeTabIndex === 4 && bookSearchOverlayDismissed && rightPageMesh) {
+        const pageIntersects = raycaster.intersectObject(rightPageMesh, false);
+        if (pageIntersects.length > 0) {
+            showBookSearchOverlay();
         }
     }
 }
@@ -1016,9 +1096,11 @@ export function setBookOpen(isOpen) {
     if (!isBookOpen && leftPageMesh && rightPageMesh) {
         leftPageMesh.visible = false;
         rightPageMesh.visible = false;
+        onBookClosed();
     } else if (isBookOpen && leftPageMesh && rightPageMesh) {
         leftPageMesh.visible = true;
         rightPageMesh.visible = true;
+        updateBookSearchOverlayVisibility();
     }
 }
 
@@ -1039,6 +1121,7 @@ export function closeBookImmediate() {
     if (rightCoverPivot) rightCoverPivot.rotation.z = closeRad;
     if (leftPageMesh) leftPageMesh.visible = false;
     if (rightPageMesh) rightPageMesh.visible = false;
+    onBookClosed();
 }
 
 export function updateBookAnimation(delta) {
@@ -1066,4 +1149,100 @@ export function updateBookAnimation(delta) {
         tab.position.z += (targetZ - tab.position.z) * delta * tabLiftSpeed;
         tab.position.y += (targetY - tab.position.y) * delta * tabLiftSpeed;
     });
+}
+
+// ----------------------------------------------------
+// FLOATING BOOK SEARCH OVERLAY CONTROLLER
+// ----------------------------------------------------
+
+function updateBookSearchOverlayVisibility() {
+    if (!bookSearchOverlay) {
+        bookSearchOverlay = document.getElementById('book-search-overlay');
+    }
+    if (!bookSearchOverlay) return;
+
+    if (activeTabIndex === 4 && isBookOpen && !bookSearchOverlayDismissed) {
+        bookSearchOverlay.classList.add('visible');
+        // Auto-focus the input after a short delay for the transition
+        setTimeout(() => {
+            const input = document.getElementById('book-city-input');
+            if (input) input.focus();
+        }, 400);
+    } else {
+        bookSearchOverlay.classList.remove('visible');
+    }
+}
+
+export function showBookSearchOverlay() {
+    bookSearchOverlayDismissed = false;
+    if (!bookSearchOverlay) {
+        bookSearchOverlay = document.getElementById('book-search-overlay');
+    }
+    if (bookSearchOverlay && activeTabIndex === 4 && isBookOpen) {
+        bookSearchOverlay.classList.add('visible');
+        setTimeout(() => {
+            const input = document.getElementById('book-city-input');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+        }, 400);
+        // Reset the canvas typed text
+        bookSearchTypedText = '';
+        bookSearchSuggestions = [];
+        bookSearchStatus = 'idle';
+        bookSearchStatusMessage = 'AWAITING COORDINATES...';
+        renderCurrentTabPages();
+    }
+}
+
+export function hideBookSearchOverlay() {
+    bookSearchOverlayDismissed = true;
+    if (!bookSearchOverlay) {
+        bookSearchOverlay = document.getElementById('book-search-overlay');
+    }
+    if (bookSearchOverlay) {
+        bookSearchOverlay.classList.remove('visible');
+    }
+}
+
+export function updateBookSearchTypedText(text) {
+    bookSearchTypedText = text;
+    if (activeTabIndex === 4) {
+        renderCurrentTabPages();
+    }
+}
+
+export function updateBookSearchSuggestions(suggestions) {
+    bookSearchSuggestions = suggestions;
+    if (activeTabIndex === 4) {
+        renderCurrentTabPages();
+    }
+}
+
+export function updateBookSearchStatus(status, message) {
+    bookSearchStatus = status; // 'idle' | 'loading' | 'success' | 'error'
+    bookSearchStatusMessage = message;
+
+    // Also update the HTML overlay status
+    const statusEl = document.getElementById('book-search-status');
+    const statusText = document.getElementById('book-search-status-text');
+    if (statusEl) {
+        statusEl.className = 'book-search-status ' + status;
+    }
+    if (statusText) {
+        statusText.textContent = message;
+    }
+
+    if (activeTabIndex === 4) {
+        renderCurrentTabPages();
+    }
+}
+
+// Hide overlay when book is closed
+export function onBookClosed() {
+    bookSearchOverlayDismissed = false; // Reset dismissed state on book close
+    if (bookSearchOverlay) {
+        bookSearchOverlay.classList.remove('visible');
+    }
 }

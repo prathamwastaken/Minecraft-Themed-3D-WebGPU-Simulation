@@ -250,3 +250,11 @@ function getWeather() {
     });
 
 };
+
+// 📖 Called from the 3D Book Search Overlay (Location Tab)
+export async function fetchWeatherFromBook(city) {
+    // Also sync the main search bar
+    if (cityInput) cityInput.value = city;
+    // Reuse the existing fetchWeather logic
+    await fetchWeather(city);
+}

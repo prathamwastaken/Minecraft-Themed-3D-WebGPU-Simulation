@@ -1,5 +1,5 @@
 import './style.css';
-import { initWeatherApp } from './weather.js';
+import { initWeatherApp, fetchWeatherFromBook } from './weather.js';
 import { 
     initScene, 
     switchLandscapeTier, 
@@ -693,5 +693,125 @@ const setupBookGizmoHUD = () => {
 };
 setupBookGizmoHUD();
 
+// 📖 Book Search Overlay – Location Tab Interactive Search
+// Import book search functions lazily to avoid circular dependency issues
+import {
+    updateBookSearchTypedText,
+    updateBookSearchSuggestions,
+    updateBookSearchStatus,
+    hideBookSearchOverlay
+} from './book.js';
 
+const setupBookSearchOverlay = () => {
+    const bookCityInput = document.getElementById('book-city-input');
+    const bookSuggestionsList = document.getElementById('book-suggestions-list');
+    let bookDebounceTimer;
 
+    if (!bookCityInput) return;
+
+    // Live typing → update book canvas
+    bookCityInput.addEventListener('input', (e) => {
+        const val = e.target.value;
+        updateBookSearchTypedText(val);
+
+        clearTimeout(bookDebounceTimer);
+        if (val.trim().length < 2) {
+            bookSuggestionsList.innerHTML = '';
+            bookSuggestionsList.classList.remove('visible');
+            updateBookSearchSuggestions([]);
+            updateBookSearchStatus('idle', 'AWAITING COORDINATES...');
+            return;
+        }
+
+        updateBookSearchStatus('loading', 'SCANNING WORLDS...');
+
+        bookDebounceTimer = setTimeout(async () => {
+            try {
+                const response = await fetch(
+                    `https://api.openweathermap.org/geo/1.0/direct?q=${val}&limit=5&appid=fdc96a2084d5c9e1824631677d38132b`
+                );
+                const cities = await response.json();
+                bookSuggestionsList.innerHTML = '';
+
+                if (!cities || cities.length === 0) {
+                    bookSuggestionsList.classList.remove('visible');
+                    updateBookSearchSuggestions([]);
+                    updateBookSearchStatus('idle', 'NO BIOMES FOUND');
+                    return;
+                }
+
+                const suggestionNames = [];
+                bookSuggestionsList.classList.add('visible');
+
+                cities.forEach(city => {
+                    const li = document.createElement('li');
+                    const state = city.state ? `, ${city.state}` : '';
+                    const displayName = `${city.name}${state}, ${city.country}`;
+                    li.textContent = displayName;
+                    suggestionNames.push(displayName);
+
+                    li.addEventListener('click', () => {
+                        bookCityInput.value = city.name;
+                        bookSuggestionsList.innerHTML = '';
+                        bookSuggestionsList.classList.remove('visible');
+                        updateBookSearchTypedText(city.name);
+                        updateBookSearchSuggestions([]);
+                        triggerBookWeatherFetch(city.name);
+                    });
+
+                    bookSuggestionsList.appendChild(li);
+                });
+
+                updateBookSearchSuggestions(suggestionNames);
+                updateBookSearchStatus('idle', `${cities.length} BIOME(S) DISCOVERED`);
+            } catch (err) {
+                console.warn('Book search suggestions failed:', err);
+                updateBookSearchStatus('error', 'SEARCH FAILED');
+            }
+        }, 350);
+    });
+
+    // Enter key → fetch weather
+    bookCityInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const city = bookCityInput.value.trim();
+            if (city.length > 0) {
+                bookSuggestionsList.innerHTML = '';
+                bookSuggestionsList.classList.remove('visible');
+                updateBookSearchSuggestions([]);
+                triggerBookWeatherFetch(city);
+            }
+        }
+    });
+
+    // Close suggestions when clicking outside
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.book-search-overlay')) {
+            bookSuggestionsList.classList.remove('visible');
+        }
+    });
+
+    // Prevent Tab/B key from closing book while typing
+    bookCityInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+    });
+};
+
+async function triggerBookWeatherFetch(city) {
+    updateBookSearchStatus('loading', `TELEPORTING TO ${city.toUpperCase()}...`);
+
+    try {
+        await fetchWeatherFromBook(city);
+        updateBookSearchStatus('success', `WORLD LOADED: ${city.toUpperCase()}`);
+        // Dismiss the overlay after a brief success display
+        setTimeout(() => {
+            hideBookSearchOverlay();
+        }, 1200);
+    } catch (err) {
+        console.error('Book weather fetch failed:', err);
+        updateBookSearchStatus('error', 'TELEPORT FAILED');
+    }
+}
+
+setupBookSearchOverlay();
