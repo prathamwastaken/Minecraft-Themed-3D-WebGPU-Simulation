@@ -185,29 +185,37 @@ function renderWeatherTabRight(ctx, forecastData) {
     drawParchmentBackground(ctx);
     drawPageHeader(ctx, "5-DAY FORECAST");
 
-    const drawDay = (day, icon, temp, x, y) => {
+    const drawDay = (day, icon, highStr, lowStr, x, y) => {
+        // Enlarge card box (166px x 265px)
         ctx.fillStyle = 'rgba(255,255,255,0.25)';
-        ctx.fillRect(x - 80, y, 160, 220);
+        ctx.fillRect(x - 83, y, 166, 265);
         ctx.strokeStyle = '#b39b76';
         ctx.lineWidth = 6;
-        ctx.strokeRect(x - 80, y, 160, 220);
+        ctx.strokeRect(x - 83, y, 166, 265);
 
         ctx.textAlign = 'center';
-        // Minecraft crisp pixel shadow for high contrast & clarity
+        // 1. Day of week (Large Bold 40px)
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        ctx.font = 'bold 34px "Minecraft"';
-        ctx.fillText(day, x + 2, y + 22);
+        ctx.font = 'bold 40px "Minecraft"';
+        ctx.fillText(day, x + 2, y + 18);
         ctx.fillStyle = '#110d0a';
-        ctx.fillText(day, x, y + 20);
+        ctx.fillText(day, x, y + 16);
         
-        ctx.font = '70px "Minecraft"';
-        ctx.fillText(icon, x, y + 70);
+        // 2. Weather Icon (76px)
+        ctx.font = '76px "Minecraft"';
+        ctx.fillText(icon, x, y + 68);
         
+        // 3. High Temperature (Large Bold 42px)
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        ctx.font = 'bold 32px "Minecraft"';
-        ctx.fillText(temp, x + 2, y + 162);
+        ctx.font = 'bold 42px "Minecraft"';
+        ctx.fillText(highStr, x + 2, y + 162);
         ctx.fillStyle = '#110d0a';
-        ctx.fillText(temp, x, y + 160);
+        ctx.fillText(highStr, x, y + 160);
+
+        // 4. Low Temperature (Bold 30px)
+        ctx.fillStyle = '#6b4f2c';
+        ctx.font = 'bold 30px "Minecraft"';
+        ctx.fillText(lowStr, x, y + 214);
     };
 
     if (forecastData && forecastData.list) {
@@ -237,8 +245,8 @@ function renderWeatherTabRight(ctx, forecastData) {
         const daysToDraw = sortedDates.slice(0, 6).map(dateStr => dailyData[dateStr]);
         
         const coords = [
-            {x: 170, y: 220}, {x: 340, y: 220}, {x: 510, y: 220},
-            {x: 170, y: 480}, {x: 340, y: 480}, {x: 510, y: 480}
+            {x: 168, y: 210}, {x: 340, y: 210}, {x: 512, y: 210},
+            {x: 168, y: 505}, {x: 340, y: 505}, {x: 512, y: 505}
         ];
         
         daysToDraw.forEach((data, index) => {
@@ -252,16 +260,17 @@ function renderWeatherTabRight(ctx, forecastData) {
                 }
             }
             const iconStr = getWeatherEmoji(mostFreqCond);
-            const tempStr = `${Math.round(data.max)}°/${Math.round(data.min)}°`;
-            drawDay(data.day, iconStr, tempStr, coords[index].x, coords[index].y);
+            const highStr = `${Math.round(data.max)}°C`;
+            const lowStr = `L: ${Math.round(data.min)}°C`;
+            drawDay(data.day, iconStr, highStr, lowStr, coords[index].x, coords[index].y);
         });
     } else {
-        drawDay("MON", "☀️", "21°/12°", 170, 220);
-        drawDay("TUE", "☁️", "20°/12°", 340, 220);
-        drawDay("WED", "🌧️", "16°/10°", 510, 220);
-        drawDay("THU", "⛅", "18°/11°", 170, 480);
-        drawDay("FRI", "☀️", "22°/13°", 340, 480);
-        drawDay("SAT", "☀️", "23°/14°", 510, 480);
+        drawDay("MON", "☀️", "21°C", "L: 12°C", 168, 210);
+        drawDay("TUE", "☁️", "20°C", "L: 12°C", 340, 210);
+        drawDay("WED", "🌧️", "16°C", "L: 10°C", 512, 210);
+        drawDay("THU", "⛅", "18°C", "L: 11°C", 168, 505);
+        drawDay("FRI", "☀️", "22°C", "L: 13°C", 340, 505);
+        drawDay("SAT", "☀️", "23°C", "L: 14°C", 512, 505);
     }
 }
 
@@ -714,12 +723,12 @@ export function updateRightPageForecast(forecastData) {
 
 const createLeftPageTexture = () => {
     leftPageCanvas = document.createElement('canvas');
-    leftPageCanvas.width = 2720; // 680 * 4
-    leftPageCanvas.height = 3680; // 920 * 4
+    leftPageCanvas.width = 1360; // 680 * 2
+    leftPageCanvas.height = 1840; // 920 * 2
     leftPageCtx = leftPageCanvas.getContext('2d');
     leftPageCtx.imageSmoothingEnabled = true;
     leftPageCtx.imageSmoothingQuality = 'high';
-    leftPageCtx.scale(4, 4);
+    leftPageCtx.scale(2, 2);
 
     leftPageTex = new THREE.CanvasTexture(leftPageCanvas);
     leftPageTex.generateMipmaps = true;
@@ -734,12 +743,12 @@ const createLeftPageTexture = () => {
 
 const createRightPageTexture = () => {
     rightPageCanvas = document.createElement('canvas');
-    rightPageCanvas.width = 2720; // 680 * 4
-    rightPageCanvas.height = 3680; // 920 * 4
+    rightPageCanvas.width = 1360; // 680 * 2
+    rightPageCanvas.height = 1840; // 920 * 2
     rightPageCtx = rightPageCanvas.getContext('2d');
     rightPageCtx.imageSmoothingEnabled = true;
     rightPageCtx.imageSmoothingQuality = 'high';
-    rightPageCtx.scale(4, 4);
+    rightPageCtx.scale(2, 2);
 
     rightPageTex = new THREE.CanvasTexture(rightPageCanvas);
     rightPageTex.generateMipmaps = true;
