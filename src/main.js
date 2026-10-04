@@ -178,6 +178,34 @@ if (audioToggleBtn) {
     });
 }
 
+// 5b. Setup Controls Hint Text Toggle
+const toggleHintsBtn = document.getElementById('menu-toggle-hints-btn');
+const controlsHintText = document.getElementById('controls-hint-text');
+
+if (toggleHintsBtn && controlsHintText) {
+    const isHintsOn = localStorage.getItem('mc_controls_hints') !== 'false';
+    if (!isHintsOn) {
+        controlsHintText.classList.add('hidden');
+        toggleHintsBtn.textContent = 'Controls Hint: OFF';
+        toggleHintsBtn.classList.remove('active');
+    }
+
+    toggleHintsBtn.addEventListener('click', () => {
+        const willHide = !controlsHintText.classList.contains('hidden');
+        if (willHide) {
+            controlsHintText.classList.add('hidden');
+            toggleHintsBtn.textContent = 'Controls Hint: OFF';
+            toggleHintsBtn.classList.remove('active');
+            localStorage.setItem('mc_controls_hints', 'false');
+        } else {
+            controlsHintText.classList.remove('hidden');
+            toggleHintsBtn.textContent = 'Controls Hint: ON';
+            toggleHintsBtn.classList.add('active');
+            localStorage.setItem('mc_controls_hints', 'true');
+        }
+    });
+}
+
 const audioDevBtn = document.getElementById('audio-dev-btn');
 if (audioDevBtn) {
     audioDevBtn.addEventListener('click', async () => {
@@ -634,12 +662,24 @@ setTimeout(() => {
     logSunCalibrationPoint('Application Initialized');
 }, 500);
 
-// 📖 Book Menu Hotkey (Tab or B)
+// 📖 Book Menu Hotkey (Tab or B) and Hands Toggle (H)
 window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    
     if (e.key === 'Tab' || e.key.toLowerCase() === 'b') {
-        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
         e.preventDefault();
         toggleBookMenu();
+    }
+    
+    if (e.key.toLowerCase() === 'h') {
+        if (typeof toggleHandsHidden === 'function') {
+            const isHidden = toggleHandsHidden();
+            const handsBtn = document.getElementById('menu-hands-btn');
+            if (handsBtn) {
+                handsBtn.textContent = `Hands: ${isHidden ? 'OFF' : 'ON'}`;
+                handsBtn.classList.toggle('active', !isHidden);
+            }
+        }
     }
 });
 

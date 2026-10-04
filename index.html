@@ -16,6 +16,14 @@
 
 
   <canvas id="webGPU-canvas"></canvas>
+
+  <!-- 🎮 Controls Hint Text -->
+  <div id="controls-hint-text" class="controls-hint-text">
+    <div>[B] to toggle Book</div>
+    <div>[H] to toggle Hands</div>
+  </div>
+
+
   <div id="bloom-vignette-overlay" class="bloom-vignette-overlay"></div>
 
   <!-- 🛠️ 3D Book Numeric Gizmo HUD -->
@@ -265,6 +273,14 @@
       <div class="book-search-hint" style="text-align: left; margin-bottom: 8px;">AUDIO & SOUNDS</div>
       <div class="settings-button-row" style="align-items: center; justify-content: center;">
         <button class="book-settings-btn hud-audio-btn muted" id="menu-toggle-audio-btn">Master Sound: OFF</button>
+      </div>
+    </div>
+
+    <!-- UI Preferences -->
+    <div class="settings-section" style="margin-top: 24px;">
+      <div class="book-search-hint" style="text-align: left; margin-bottom: 8px;">UI PREFERENCES</div>
+      <div class="settings-button-row" style="align-items: center; justify-content: center;">
+        <button class="book-settings-btn" id="menu-toggle-hints-btn">Controls Hint: ON</button>
       </div>
     </div>
 
