@@ -37,12 +37,14 @@ export function getActiveTab() {
     return activeTabIndex;
 }
 
-// Left Page Canvas Texture
-const createLeftPageTexture = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 680;
-    canvas.height = 920;
-    const ctx = canvas.getContext('2d');
+let leftPageCanvas = null;
+let leftPageCtx = null;
+export let leftPageTex = null;
+
+export function updateLeftPageWeather(weatherData) {
+    if (!leftPageCtx || !leftPageTex) return;
+    const ctx = leftPageCtx;
+    const canvas = leftPageCanvas;
 
     // Background parchment
     ctx.fillStyle = '#e5ceaa';
@@ -65,7 +67,6 @@ const createLeftPageTexture = () => {
 
     // Title
     ctx.font = '52px "Minecraft"';
-    // Fake shadow
     ctx.fillStyle = 'rgba(0,0,0,0.1)';
     ctx.fillText("TODAY'S WEATHER", 344, 94);
     ctx.fillStyle = '#1f1610';
@@ -75,40 +76,82 @@ const createLeftPageTexture = () => {
     ctx.fillStyle = '#b39b76';
     ctx.fillRect(80, 160, 520, 6);
 
+    // Extract dynamic data or use defaults
+    let tempStr = "18°C";
+    let iconStr = "☀️";
+    let locationStr = "LONDON";
+    let descStr = "MOSTLY SUNNY";
+    let windStr = "14 m/s";
+    let humidityStr = "60%";
+    let highLowStr = "H: 22°C  L: 12°C";
+
+    if (weatherData && weatherData.main) {
+        tempStr = Math.round(weatherData.main.temp) + "°C";
+        locationStr = weatherData.name.toUpperCase();
+        descStr = (weatherData.weather && weatherData.weather[0]) ? weatherData.weather[0].description.toUpperCase() : "UNKNOWN";
+        windStr = weatherData.wind ? weatherData.wind.speed + " m/s" : "N/A";
+        humidityStr = weatherData.main.humidity + "%";
+        if (weatherData.main.temp_max !== undefined && weatherData.main.temp_min !== undefined) {
+            highLowStr = `HIGH: ${Math.round(weatherData.main.temp_max)}°C   LOW: ${Math.round(weatherData.main.temp_min)}°C`;
+        }
+        
+        // Pick an emoji based on weather condition
+        const mainCond = (weatherData.weather && weatherData.weather[0]) ? weatherData.weather[0].main.toLowerCase() : "clear";
+        if (mainCond.includes('clear')) iconStr = "☀️";
+        else if (mainCond.includes('cloud')) iconStr = "☁️";
+        else if (mainCond.includes('rain') || mainCond.includes('drizzle')) iconStr = "🌧️";
+        else if (mainCond.includes('thunder')) iconStr = "⚡";
+        else if (mainCond.includes('snow')) iconStr = "❄️";
+        else iconStr = "🌫️";
+    }
+
     // Icon & Temp
     ctx.font = '130px "Minecraft"';
     ctx.fillStyle = 'rgba(0,0,0,0.1)';
-    ctx.fillText("☀️", 238, 238); // shadow
+    ctx.fillText(iconStr, 238, 238); // shadow
     ctx.fillStyle = '#1f1610';
-    ctx.fillText("☀️", 230, 230);
+    ctx.fillText(iconStr, 230, 230);
     
     ctx.font = 'bold 140px "Minecraft"';
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillText("18°C", 446, 226); // shadow
+    ctx.fillText(tempStr, 446, 226); // shadow
     ctx.fillStyle = '#1f1610';
-    ctx.fillText("18°C", 440, 220);
+    ctx.fillText(tempStr, 440, 220);
 
     // Location
     ctx.font = 'bold 36px "Minecraft"';
-    ctx.fillText("LOCATION: LONDON 📍", 340, 420);
+    ctx.fillText(`LOCATION: ${locationStr} 📍`, 340, 420);
     
     // Condition
     ctx.font = 'bold 48px "Minecraft"';
-    ctx.fillText("MOSTLY SUNNY", 340, 480);
+    ctx.fillText(descStr, 340, 480);
 
     // Details (Left-aligned)
     ctx.textAlign = 'left';
-    ctx.font = 'bold 38px "Minecraft"';
-    ctx.fillText("HIGH: 22°C", 140, 600);
-    ctx.fillText("LOW: 12°C", 140, 660);
-    ctx.fillText("WIND: 14 km/h NW", 140, 720);
-    ctx.fillText("HUMIDITY: 60%", 140, 780);
+    ctx.font = 'bold 34px "Minecraft"';
+    ctx.fillText(highLowStr, 140, 600);
+    ctx.fillText(`WIND SPEED: ${windStr}`, 140, 660);
+    ctx.fillText(`HUMIDITY: ${humidityStr}`, 140, 720);
 
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
+    // Notify Three.js to re-upload the canvas to the GPU
+    leftPageTex.needsUpdate = true;
+}
+
+const createLeftPageTexture = () => {
+    leftPageCanvas = document.createElement('canvas');
+    leftPageCanvas.width = 680;
+    leftPageCanvas.height = 920;
+    leftPageCtx = leftPageCanvas.getContext('2d');
+
+    leftPageTex = new THREE.CanvasTexture(leftPageCanvas);
+    leftPageTex.minFilter = THREE.LinearFilter;
+    leftPageTex.magFilter = THREE.LinearFilter;
+    leftPageTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Initial draw
+    updateLeftPageWeather(null);
+    
+    return leftPageTex;
 };
 
 // Right Page Canvas Texture

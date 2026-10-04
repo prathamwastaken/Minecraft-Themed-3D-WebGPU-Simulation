@@ -1,5 +1,6 @@
 import { setClockTimeTo, setWeatherCondition } from "./scene";
 import { setMoonPhaseForDate } from "./celestial";
+import { updateLeftPageWeather } from "./book";
 
 export function initWeatherApp() {
     getWeather();
@@ -60,6 +61,7 @@ async function fetchWeather(city) {
 
         const weatherData = await response.json();
         console.log(weatherData);
+        updateLeftPageWeather(weatherData);
 
         cityName.textContent = weatherData.name;
         temp.textContent = `${Math.round(weatherData.main.temp)}°C`;
@@ -110,6 +112,7 @@ async function fetchWeatherByCoords(lat, lon) {
 
         const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`);
         const weatherData = await response.json();
+        updateLeftPageWeather(weatherData);
 
 
         cityName.textContent = weatherData.name;
