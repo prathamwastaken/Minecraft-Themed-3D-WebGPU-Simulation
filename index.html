@@ -81,13 +81,8 @@
     </div>
   </div>
 
-  <!-- 🎮 Floating Minecraft HUD & Video Settings -->
-  <div class="hud-bar">
-    <div class="tier-pill-group">
-      <button class="hud-btn" id="tier-low" data-tier="low">⚡ Fast (8c)</button>
-      <button class="hud-btn" id="tier-medium" data-tier="medium">🌲 Balanced (16c)</button>
-      <button class="hud-btn" id="tier-ultra" data-tier="ultra">🏔️ Max (32c+)</button>
-    </div>
+  <!-- 🎮 Debug Floating HUD (Hidden by Default) -->
+  <div id="debug-hud-bar" class="hud-bar" style="display: none;">
     <div class="weather-pill-group" id="weather-pill-group">
       <button class="hud-btn weather-pill-btn active" data-weather="clear" title="Clear Sunny Sky">☀️ Clear</button>
       <button class="hud-btn weather-pill-btn" data-weather="clouds" title="Overcast Clouds">☁️ Clouds</button>
@@ -95,20 +90,9 @@
       <button class="hud-btn weather-pill-btn" data-weather="thunderstorm" title="Thunderstorm & Lightning">⚡ Storm</button>
       <button class="hud-btn weather-pill-btn" data-weather="snow" title="Minecraft Snowfall">❄️ Snow</button>
     </div>
-    <!-- ✨ Shader Look / Bloom Choice Toggles -->
-    <div class="shader-pill-group" id="shader-pill-group">
-      <button class="hud-btn shader-pill-btn" id="shader-btn-filmic" data-shader="filmic" title="Choice 1: ACES Filmic Tone Mapping (Soft Cinematic Rolloff)">🎬 Filmic</button>
-      <button class="hud-btn shader-pill-btn" id="shader-btn-bloom" data-shader="bloom" title="Choice 2: Soft Dreamy Bloom & Atmosphere Glow">✨ Soft Bloom</button>
-    </div>
     <button class="hud-btn" id="btn-toggle-hands" title="Hide/Show Hands">🖐️ Hands</button>
-    <button class="hud-btn" id="btn-toggle-gizmo" title="Toggle 3D Transform Gizmo for Book (G)">🛠️ Gizmo</button>
+    <button class="hud-btn" id="btn-toggle-gizmo" title="Toggle 3D Transform Gizmo for Book">🛠️ Gizmo</button>
     <button class="hud-btn" id="toggle-time-hud">⏱️ Time Speed</button>
-    <div class="audio-hud-group">
-      <button class="hud-btn hud-audio-btn muted" id="toggle-audio-btn" title="Toggle Minecraft Ambience & Sounds">🔇 Muted</button>
-      <button class="hud-btn hud-audio-dev-btn" id="audio-dev-btn" title="Select Audio Output Device (Headphones / Speakers)">🎧</button>
-      <select id="audio-device-select" class="audio-device-select" title="Output Device"></select>
-    </div>
-    <button class="hud-weather-btn" id="toggle-weather-ui">📜 Weather</button>
   </div>
 
   <!-- ⏱️ Minecraft Debug Time & Fog Controller HUD -->
@@ -254,6 +238,44 @@
     <div class="book-search-hint">PRESS ENTER TO FETCH WEATHER</div>
   </div>
 
+
+  <!-- ⚙️ Floating Book Settings Overlay (Settings Tab) -->
+  <div id="book-settings-overlay" class="book-search-overlay" style="display: none; padding: 20px;">
+    <div class="book-search-header" style="margin-bottom: 24px;">
+      <span class="book-search-icon">⚙️</span>
+      <span class="book-search-title">OPTIONS</span>
+    </div>
+
+    <!-- Graphics Settings -->
+    <div class="settings-section">
+      <div class="book-search-hint" style="text-align: left; margin-bottom: 8px;">VIDEO SETTINGS</div>
+      <div class="settings-button-row">
+        <button class="book-settings-btn" id="menu-tier-low" data-tier="low">Render: Fast</button>
+        <button class="book-settings-btn" id="menu-tier-medium" data-tier="medium">Render: Balanced</button>
+        <button class="book-settings-btn" id="menu-tier-ultra" data-tier="ultra">Render: Max</button>
+      </div>
+      <div class="settings-button-row" style="margin-top: 12px;">
+        <button class="book-settings-btn shader-pill-btn" id="menu-shader-filmic" data-shader="filmic">Graphics: Filmic</button>
+        <button class="book-settings-btn shader-pill-btn" id="menu-shader-bloom" data-shader="bloom">Graphics: Soft Bloom</button>
+      </div>
+    </div>
+
+    <!-- Audio Settings -->
+    <div class="settings-section" style="margin-top: 24px;">
+      <div class="book-search-hint" style="text-align: left; margin-bottom: 8px;">AUDIO & SOUNDS</div>
+      <div class="settings-button-row" style="align-items: center; justify-content: center;">
+        <button class="book-settings-btn hud-audio-btn muted" id="menu-toggle-audio-btn">Master Sound: OFF</button>
+      </div>
+    </div>
+
+    <!-- Debug Menu Toggle -->
+    <div class="settings-section" style="margin-top: 36px; padding-top: 16px; border-top: 4px solid #5a5a5a;">
+      <div class="book-search-hint" style="text-align: left; margin-bottom: 8px;">DEVELOPER OPTIONS</div>
+      <div class="settings-button-row">
+        <button class="book-settings-btn" id="btn-toggle-debug-mode">Debug Mode: OFF</button>
+      </div>
+    </div>
+  </div>
 
 </body>
 

@@ -394,12 +394,6 @@ export async function initScene() {
         if (key === 'c') {
             logCameraCoords();
         }
-        // if (key === 'a') controls.autoRotate = !controls.autoRotate;
-        
-        // 🛠️ Developer Gizmo for Book (Press G to toggle)
-        if (key === 'g') {
-            toggleBookGizmo();
-        }
     });
 
     // ==========================================

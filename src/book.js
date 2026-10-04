@@ -55,6 +55,7 @@ let cachedForecastData = null;
 
 // Book search overlay state
 let bookSearchOverlay = null;
+let bookSettingsOverlay = null;
 let bookSearchTypedText = '';
 let bookSearchSuggestions = [];
 let bookSearchStatus = 'idle'; // 'idle' | 'loading' | 'success' | 'error'
@@ -1160,17 +1161,29 @@ function updateBookSearchOverlayVisibility() {
     if (!bookSearchOverlay) {
         bookSearchOverlay = document.getElementById('book-search-overlay');
     }
-    if (!bookSearchOverlay) return;
+    if (!bookSettingsOverlay) {
+        bookSettingsOverlay = document.getElementById('book-settings-overlay');
+    }
 
-    if (activeTabIndex === 4 && isBookOpen && !bookSearchOverlayDismissed) {
-        bookSearchOverlay.classList.add('visible');
-        // Auto-focus the input after a short delay for the transition
-        setTimeout(() => {
-            const input = document.getElementById('book-city-input');
-            if (input) input.focus();
-        }, 400);
-    } else {
-        bookSearchOverlay.classList.remove('visible');
+    if (bookSearchOverlay) {
+        if (activeTabIndex === 4 && isBookOpen && !bookSearchOverlayDismissed) {
+            bookSearchOverlay.classList.add('visible');
+            // Auto-focus the input after a short delay for the transition
+            setTimeout(() => {
+                const input = document.getElementById('book-city-input');
+                if (input) input.focus();
+            }, 400);
+        } else {
+            bookSearchOverlay.classList.remove('visible');
+        }
+    }
+
+    if (bookSettingsOverlay) {
+        if (activeTabIndex === 5 && isBookOpen) {
+            bookSettingsOverlay.classList.add('visible');
+        } else {
+            bookSettingsOverlay.classList.remove('visible');
+        }
     }
 }
 
@@ -1245,5 +1258,8 @@ export function onBookClosed() {
     bookSearchOverlayDismissed = false; // Reset dismissed state on book close
     if (bookSearchOverlay) {
         bookSearchOverlay.classList.remove('visible');
+    }
+    if (bookSettingsOverlay) {
+        bookSettingsOverlay.classList.remove('visible');
     }
 }

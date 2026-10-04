@@ -54,7 +54,7 @@ initScene();
 
 // 3. Setup Graphics & Render Distance HUD Controls
 const currentTier = localStorage.getItem('mc_render_tier') || 'low';
-const tierButtons = document.querySelectorAll('.hud-btn[data-tier], .tier-btn[data-tier]');
+const tierButtons = document.querySelectorAll('.hud-btn[data-tier], .tier-btn[data-tier], .book-settings-btn[data-tier]');
 
 function updateActiveTierUI(tier) {
     tierButtons.forEach(btn => {
@@ -144,16 +144,18 @@ window.addEventListener('mc-shader-mode-changed', (e) => {
 });
 
 // 5. Setup Audio & Atmosphere Ambience Controls
-const audioToggleBtn = document.getElementById('toggle-audio-btn');
+const audioToggleBtn = document.getElementById('menu-toggle-audio-btn');
 
 function updateAudioUI(muted) {
     if (!audioToggleBtn) return;
     if (muted) {
-        audioToggleBtn.textContent = '🔇 Muted';
+        audioToggleBtn.textContent = 'Master Sound: OFF';
         audioToggleBtn.classList.add('muted');
+        audioToggleBtn.classList.remove('active');
     } else {
-        audioToggleBtn.textContent = '🔊 Sound';
+        audioToggleBtn.textContent = 'Master Sound: ON';
         audioToggleBtn.classList.remove('muted');
+        audioToggleBtn.classList.add('active');
     }
 }
 
@@ -196,6 +198,20 @@ if (weatherToggleBtn && appContainer) {
     weatherToggleBtn.addEventListener('click', () => {
         const isVisible = appContainer.classList.toggle('visible');
         weatherToggleBtn.classList.toggle('active', isVisible);
+    });
+}
+
+// 7. Setup Settings Tab Overlay (Debug Mode Toggle)
+const btnToggleDebug = document.getElementById('btn-toggle-debug-mode');
+const debugHudBar = document.getElementById('debug-hud-bar');
+
+if (btnToggleDebug && debugHudBar) {
+    btnToggleDebug.addEventListener('click', () => {
+        const isHidden = debugHudBar.style.display === 'none';
+        debugHudBar.style.display = isHidden ? 'flex' : 'none';
+        
+        btnToggleDebug.textContent = `Debug Mode: ${isHidden ? 'ON' : 'OFF'}`;
+        btnToggleDebug.classList.toggle('active', isHidden);
     });
 }
 

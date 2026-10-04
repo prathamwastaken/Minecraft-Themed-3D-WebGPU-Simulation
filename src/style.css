@@ -1073,3 +1073,41 @@ h1 {
   letter-spacing: 1px;
   font-weight: bold;
 }
+
+/* Settings Overlay Additions */
+.settings-button-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.book-settings-btn {
+  background: #a0a0a0;
+  color: #1f1610;
+  border: 4px solid #000;
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-bottom-color: #555555;
+  border-right-color: #555555;
+  padding: 8px 16px;
+  font-family: 'Minecraft', monospace;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+  text-shadow: 1px 1px 0px rgba(255,255,255,0.4);
+}
+
+.book-settings-btn:active {
+  border-top-color: #555555;
+  border-left-color: #555555;
+  border-bottom-color: #ffffff;
+  border-right-color: #ffffff;
+}
+
+.book-settings-btn:hover {
+  background: #c6c6c6;
+}
+
+.book-settings-btn.active {
+  background: #55ff55;
+}
