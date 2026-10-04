@@ -280,7 +280,8 @@ export async function initScene() {
         antialias: true
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+    // Uncapped pixel ratio for ultra crisp rendering on high PPI mobile displays (like S24 Ultra)
+    renderer.setPixelRatio(window.devicePixelRatio);
     await renderer.init();
     rendererRef = renderer;
 
