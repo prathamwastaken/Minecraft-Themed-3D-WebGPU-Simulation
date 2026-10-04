@@ -290,6 +290,8 @@ export async function initScene() {
 
     // ⏱️ Temporary Top-Right FPS Meter
     const stats = new Stats();
+    stats.dom.id = 'fps-stats';
+    stats.dom.style.display = 'none';
     stats.dom.style.left = 'auto';
     stats.dom.style.right = '16px';
     stats.dom.style.top = '16px';

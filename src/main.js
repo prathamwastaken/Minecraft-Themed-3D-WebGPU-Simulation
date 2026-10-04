@@ -219,6 +219,11 @@ if (btnToggleDebug && debugHudBar) {
         const isHidden = debugHudBar.style.display === 'none';
         debugHudBar.style.display = isHidden ? 'flex' : 'none';
         
+        const fpsStats = document.getElementById('fps-stats');
+        if (fpsStats) {
+            fpsStats.style.display = isHidden ? 'block' : 'none';
+        }
+        
         btnToggleDebug.textContent = `Debug Mode: ${isHidden ? 'ON' : 'OFF'}`;
         btnToggleDebug.classList.toggle('active', isHidden);
     });
