@@ -662,7 +662,7 @@ setTimeout(() => {
     logSunCalibrationPoint('Application Initialized');
 }, 500);
 
-// 📖 Book Menu Hotkey (Tab or B) and Hands Toggle (H)
+// 📖 Book Menu Hotkey (Tab or B), Hands Toggle (H), and Tab Switching (Arrows)
 window.addEventListener('keydown', (e) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
     
@@ -679,6 +679,17 @@ window.addEventListener('keydown', (e) => {
                 handsBtn.textContent = `Hands: ${isHidden ? 'OFF' : 'ON'}`;
                 handsBtn.classList.toggle('active', !isHidden);
             }
+        }
+    }
+
+    if (isBookOpen) {
+        if (e.key === 'ArrowLeft') {
+            const currentTab = getActiveTab();
+            if (currentTab > 0) setActiveTab(currentTab - 1);
+        } else if (e.key === 'ArrowRight') {
+            const currentTab = getActiveTab();
+            // 6 tabs total (0 to 5)
+            if (currentTab < 5) setActiveTab(currentTab + 1);
         }
     }
 });
@@ -776,6 +787,8 @@ import {
     updateBookSearchStatus,
     hideBookSearchOverlay,
     setActiveTab,
+    getActiveTab,
+    isBookOpen,
     renderCurrentTabPages
 } from './book.js';
 
