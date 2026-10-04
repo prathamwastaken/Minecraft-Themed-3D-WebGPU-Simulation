@@ -41,6 +41,10 @@ let leftPageCanvas = null;
 let leftPageCtx = null;
 export let leftPageTex = null;
 
+let rightPageCanvas = null;
+let rightPageCtx = null;
+export let rightPageTex = null;
+
 export function updateLeftPageWeather(weatherData) {
     if (!leftPageCtx || !leftPageTex) return;
     const ctx = leftPageCtx;
@@ -157,12 +161,10 @@ const createLeftPageTexture = () => {
 };
 
 // Right Page Canvas Texture
-const createRightPageTexture = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1360;
-    canvas.height = 1840;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(2, 2);
+export function updateRightPageForecast(forecastData) {
+    if (!rightPageCtx || !rightPageTex) return;
+    const ctx = rightPageCtx;
+    const canvas = rightPageCanvas;
 
     // Background parchment
     ctx.fillStyle = '#e5ceaa';
@@ -185,9 +187,9 @@ const createRightPageTexture = () => {
     // Title
     ctx.font = '52px "Minecraft"';
     ctx.fillStyle = 'rgba(0,0,0,0.1)';
-    ctx.fillText("7-DAY FORECAST", 344, 94);
+    ctx.fillText("5-DAY FORECAST", 344, 94);
     ctx.fillStyle = '#1f1610';
-    ctx.fillText("7-DAY FORECAST", 340, 90);
+    ctx.fillText("5-DAY FORECAST", 340, 90);
 
     // Divider line
     ctx.fillStyle = '#b39b76';
@@ -213,20 +215,90 @@ const createRightPageTexture = () => {
         ctx.fillText(temp, x, y + 160);
     };
 
-    drawDay("MON", "☀️", "21°/12°", 170, 240);
-    drawDay("TUE", "☁️", "20°/12°", 340, 240);
-    drawDay("WED", "🌧️", "16°/10°", 510, 240);
-    
-    drawDay("THU", "⛅", "18°/11°", 170, 500);
-    drawDay("FRI", "☀️", "22°/13°", 340, 500);
-    drawDay("SAT", "☀️", "23°/14°", 510, 500);
+    if (forecastData && forecastData.list) {
+        const dailyData = {};
+        forecastData.list.forEach(item => {
+            const date = new Date(item.dt * 1000);
+            const dayStr = date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+            const dateStr = date.toISOString().split('T')[0];
+            
+            if (!dailyData[dateStr]) {
+                dailyData[dateStr] = {
+                    day: dayStr,
+                    min: item.main.temp_min,
+                    max: item.main.temp_max,
+                    conditions: {}
+                };
+            } else {
+                if (item.main.temp_min < dailyData[dateStr].min) dailyData[dateStr].min = item.main.temp_min;
+                if (item.main.temp_max > dailyData[dateStr].max) dailyData[dateStr].max = item.main.temp_max;
+            }
+            
+            const mainCond = item.weather[0].main.toLowerCase();
+            if (!dailyData[dateStr].conditions[mainCond]) {
+                dailyData[dateStr].conditions[mainCond] = 0;
+            }
+            dailyData[dateStr].conditions[mainCond]++;
+        });
 
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = 16;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
+        const sortedDates = Object.keys(dailyData).sort();
+        const daysToDraw = sortedDates.slice(0, 6).map(dateStr => dailyData[dateStr]);
+        
+        const coords = [
+            {x: 170, y: 240}, {x: 340, y: 240}, {x: 510, y: 240},
+            {x: 170, y: 500}, {x: 340, y: 500}, {x: 510, y: 500}
+        ];
+        
+        daysToDraw.forEach((data, index) => {
+            if (index >= 6) return;
+            
+            let mostFreqCond = 'clear';
+            let maxCount = 0;
+            for (const [cond, count] of Object.entries(data.conditions)) {
+                if (count > maxCount) {
+                    maxCount = count;
+                    mostFreqCond = cond;
+                }
+            }
+            
+            let iconStr = "☀️";
+            if (mostFreqCond.includes('clear')) iconStr = "☀️";
+            else if (mostFreqCond.includes('cloud')) iconStr = "☁️";
+            else if (mostFreqCond.includes('rain') || mostFreqCond.includes('drizzle')) iconStr = "🌧️";
+            else if (mostFreqCond.includes('thunder')) iconStr = "⚡";
+            else if (mostFreqCond.includes('snow')) iconStr = "❄️";
+            else iconStr = "🌫️";
+            
+            const tempStr = `${Math.round(data.max)}°/${Math.round(data.min)}°`;
+            drawDay(data.day, iconStr, tempStr, coords[index].x, coords[index].y);
+        });
+    } else {
+        drawDay("MON", "☀️", "21°/12°", 170, 240);
+        drawDay("TUE", "☁️", "20°/12°", 340, 240);
+        drawDay("WED", "🌧️", "16°/10°", 510, 240);
+        drawDay("THU", "⛅", "18°/11°", 170, 500);
+        drawDay("FRI", "☀️", "22°/13°", 340, 500);
+        drawDay("SAT", "☀️", "23°/14°", 510, 500);
+    }
+    
+    rightPageTex.needsUpdate = true;
+}
+
+const createRightPageTexture = () => {
+    rightPageCanvas = document.createElement('canvas');
+    rightPageCanvas.width = 1360;
+    rightPageCanvas.height = 1840;
+    rightPageCtx = rightPageCanvas.getContext('2d');
+    rightPageCtx.scale(2, 2);
+
+    rightPageTex = new THREE.CanvasTexture(rightPageCanvas);
+    rightPageTex.minFilter = THREE.LinearMipmapLinearFilter;
+    rightPageTex.magFilter = THREE.LinearFilter;
+    rightPageTex.anisotropy = 16;
+    rightPageTex.colorSpace = THREE.SRGBColorSpace;
+    
+    updateRightPageForecast(null);
+    return rightPageTex;
 };
 
 let leftPageMesh = null;

@@ -1,6 +1,6 @@
 import { setClockTimeTo, setWeatherCondition } from "./scene";
 import { setMoonPhaseForDate } from "./celestial";
-import { updateLeftPageWeather } from "./book";
+import { updateLeftPageWeather, updateRightPageForecast } from "./book";
 
 export function initWeatherApp() {
     getWeather();
@@ -63,6 +63,16 @@ async function fetchWeather(city) {
         console.log(weatherData);
         updateLeftPageWeather(weatherData);
 
+        try {
+            const forecastResponse = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${API_KEY}&units=metric`);
+            if (forecastResponse.ok) {
+                const forecastData = await forecastResponse.json();
+                updateRightPageForecast(forecastData);
+            }
+        } catch (err) {
+            console.warn("Could not fetch forecast data:", err);
+        }
+
         cityName.textContent = weatherData.name;
         temp.textContent = `${Math.round(weatherData.main.temp)}°C`;
         condition.textContent = weatherData.weather[0].description;
@@ -113,6 +123,16 @@ async function fetchWeatherByCoords(lat, lon) {
         const response = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`);
         const weatherData = await response.json();
         updateLeftPageWeather(weatherData);
+
+        try {
+            const forecastResponse = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`);
+            if (forecastResponse.ok) {
+                const forecastData = await forecastResponse.json();
+                updateRightPageForecast(forecastData);
+            }
+        } catch (err) {
+            console.warn("Could not fetch forecast data:", err);
+        }
 
 
         cityName.textContent = weatherData.name;
