@@ -974,93 +974,99 @@ export function initBookSystem() {
     
     // Asynchronously load the 3D GLB model
     const loader = new GLTFLoader();
-    loader.load('/3D models/book/minecraft_book.glb', (gltf) => {
-        bookModel = gltf.scene;
-        bookModel.name = 'MinecraftBookModel';
-        bookRoot.add(bookModel);
-        
-        // Grab the hinges
-        leftCoverPivot = bookModel.getObjectByName('BookPivotLeft');
-        rightCoverPivot = bookModel.getObjectByName('BookPivotRight');
-        
-        // Collect all 6 tabs in order
-        tabs = [];
-        defaultTabPositions = [];
-        for (let i = 1; i <= 6; i++) {
-            const tab = bookModel.getObjectByName(`BookTab${i}`);
-            if (tab) {
-                tabs.push(tab);
-                defaultTabPositions.push(tab.position.clone());
-            }
-        }
-        
-        // Setup crisp nearest-neighbor pixel texture filtering and ensure proper lighting
-        bookModel.traverse((child) => {
-            if (child.isMesh) {
-                child.castShadow = true;
-                child.receiveShadow = true;
-                if (child.material) {
-                    let oldMat = child.material;
-                    if (oldMat.type !== 'MeshStandardMaterial') {
-                        child.material = new THREE.MeshStandardMaterial({
-                            color: oldMat.color || 0xffffff,
-                            map: oldMat.map || null,
-                            roughness: 0.9,
-                            metalness: 0.0,
-                            transparent: oldMat.transparent,
-                            opacity: oldMat.opacity,
-                            alphaTest: oldMat.alphaTest
-                        });
-                    }
-                    child.material.fog = false; // Prevent hands/book disappearing in thick fog
-                    if (child.material.map) {
-                        child.material.map.magFilter = THREE.NearestFilter;
-                        child.material.map.minFilter = THREE.NearestFilter;
-                        child.material.map.generateMipmaps = false;
-                        child.material.needsUpdate = true;
-                    }
+    const readyPromise = new Promise((resolve) => {
+        loader.load('/3D models/book/minecraft_book.glb', (gltf) => {
+            bookModel = gltf.scene;
+            bookModel.name = 'MinecraftBookModel';
+            bookRoot.add(bookModel);
+            
+            // Grab the hinges
+            leftCoverPivot = bookModel.getObjectByName('BookPivotLeft');
+            rightCoverPivot = bookModel.getObjectByName('BookPivotRight');
+            
+            // Collect all 6 tabs in order
+            tabs = [];
+            defaultTabPositions = [];
+            for (let i = 1; i <= 6; i++) {
+                const tab = bookModel.getObjectByName(`BookTab${i}`);
+                if (tab) {
+                    tabs.push(tab);
+                    defaultTabPositions.push(tab.position.clone());
                 }
             }
+            
+            // Setup crisp nearest-neighbor pixel texture filtering and ensure proper lighting
+            bookModel.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    if (child.material) {
+                        let oldMat = child.material;
+                        if (oldMat.type !== 'MeshStandardMaterial') {
+                            child.material = new THREE.MeshStandardMaterial({
+                                color: oldMat.color || 0xffffff,
+                                map: oldMat.map || null,
+                                roughness: 0.9,
+                                metalness: 0.0,
+                                transparent: oldMat.transparent,
+                                opacity: oldMat.opacity,
+                                alphaTest: oldMat.alphaTest
+                            });
+                        }
+                        child.material.fog = false; // Prevent hands/book disappearing in thick fog
+                        if (child.material.map) {
+                            child.material.map.magFilter = THREE.NearestFilter;
+                            child.material.map.minFilter = THREE.NearestFilter;
+                            child.material.map.generateMipmaps = false;
+                            child.material.needsUpdate = true;
+                        }
+                    }
+                }
+            });
+            
+            // Attach 3D Paper Meshes with CanvasTextures to the hinges
+            if (leftCoverPivot && rightCoverPivot) {
+                const pageGeo = new THREE.PlaneGeometry(0.34, 0.46);
+                
+                const leftMat = new THREE.MeshStandardMaterial({ 
+                    map: createLeftPageTexture(),
+                    roughness: 0.9,
+                    metalness: 0.1,
+                    side: THREE.DoubleSide
+                });
+                leftPageMesh = new THREE.Mesh(pageGeo, leftMat);
+                leftPageMesh.position.set(-0.17, 0.04, 0); 
+                leftPageMesh.rotation.x = -Math.PI / 2;
+                leftCoverPivot.add(leftPageMesh);
+                
+                const rightMat = new THREE.MeshStandardMaterial({ 
+                    map: createRightPageTexture(),
+                    roughness: 0.9,
+                    metalness: 0.1,
+                    side: THREE.DoubleSide
+                });
+                rightPageMesh = new THREE.Mesh(pageGeo, rightMat);
+                rightPageMesh.position.set(0.17, 0.04, 0);
+                rightPageMesh.rotation.x = -Math.PI / 2;
+                rightCoverPivot.add(rightPageMesh);
+            }
+            
+            // Set initial state
+            if (isBookOpen) {
+                openBookImmediate();
+            } else {
+                closeBookImmediate();
+            }
+            
+            console.log(`📖 3D Minecraft Book loaded successfully with ${tabs.length} interactive tabs.`);
+            resolve(bookRoot);
+        }, undefined, (err) => {
+            console.error('Failed to load 3D Minecraft Book model:', err);
+            resolve(bookRoot); // Resolve gracefully on error
         });
-        
-        // Attach 3D Paper Meshes with CanvasTextures to the hinges
-        if (leftCoverPivot && rightCoverPivot) {
-            const pageGeo = new THREE.PlaneGeometry(0.34, 0.46);
-            
-            const leftMat = new THREE.MeshStandardMaterial({ 
-                map: createLeftPageTexture(),
-                roughness: 0.9,
-                metalness: 0.1,
-                side: THREE.DoubleSide
-            });
-            leftPageMesh = new THREE.Mesh(pageGeo, leftMat);
-            leftPageMesh.position.set(-0.17, 0.04, 0); 
-            leftPageMesh.rotation.x = -Math.PI / 2;
-            leftCoverPivot.add(leftPageMesh);
-            
-            const rightMat = new THREE.MeshStandardMaterial({ 
-                map: createRightPageTexture(),
-                roughness: 0.9,
-                metalness: 0.1,
-                side: THREE.DoubleSide
-            });
-            rightPageMesh = new THREE.Mesh(pageGeo, rightMat);
-            rightPageMesh.position.set(0.17, 0.04, 0);
-            rightPageMesh.rotation.x = -Math.PI / 2;
-            rightCoverPivot.add(rightPageMesh);
-        }
-        
-        // Set initial state
-        if (isBookOpen) {
-            openBookImmediate();
-        } else {
-            closeBookImmediate();
-        }
-        
-        console.log(`📖 3D Minecraft Book loaded successfully with ${tabs.length} interactive tabs.`);
-    }, undefined, (err) => {
-        console.error('Failed to load 3D Minecraft Book model:', err);
     });
+
+    bookRoot.readyPromise = readyPromise;
 
     // Setup interactive raycasting click on tabs
     window.addEventListener('pointerdown', onPointerDown);

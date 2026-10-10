@@ -235,7 +235,8 @@ let baseCampfireIntensity = 1.2;
 
 
 
-export async function initScene() {
+export async function initScene(onProgress = () => {}) {
+    onProgress(10, 'Initializing WebGPU engine & sky...');
     const canvas = document.getElementById('webGPU-canvas');
 
     // ==========================================
@@ -588,10 +589,12 @@ export async function initScene() {
     ModelLoader.setDRACOLoader(dracoLoader);
     ModelLoaderRef = ModelLoader;
 
+    onProgress(25, 'Loading terrain chunk...');
     // Load initial tier (defaults to 'low' for instant 60fps, user can switch to medium/ultra)
     const initialTier = localStorage.getItem('mc_render_tier') || 'low';
     await switchLandscapeTier(initialTier);
 
+    onProgress(55, 'Forging tools & celestial clock...');
 
     try {
         const gltf = await ModelLoader.loadAsync('/3D models/MinecraftClock NEW .gltf');
@@ -620,6 +623,8 @@ export async function initScene() {
         console.log(`minute hand is found`, minuteHand);
         console.log(`hour hand is found`, hourHand);
 
+        onProgress(70, 'Crafting 3D weather almanac...');
+
         // 🧤 Initialize Steve's authentic first-person arms holding the clock & torch system
         const handsRig = await initFirstPersonHands(camera, scene, clockModel, ModelLoaderRef);
 
@@ -636,6 +641,18 @@ export async function initScene() {
         activeMinuteHand = minuteHand;
         activeHourHand = hourHand;
 
+        onProgress(90, 'Compiling shaders & atmospheric fog...');
+
+        // Warm up the GPU pipeline with a pre-render pass
+        if (currentShaderMode === 'bloom' && renderPipeline) {
+            try {
+                renderPipeline.render();
+            } catch (err) {
+                renderer.render(scene, camera);
+            }
+        } else {
+            renderer.render(scene, camera);
+        }
 
     } catch (error) {
         console.error(`failed to add the model`, error);

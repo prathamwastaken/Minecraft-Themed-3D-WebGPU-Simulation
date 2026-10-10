@@ -46,11 +46,77 @@ import {
     calculateLunarPhaseIndex 
 } from './celestial.js';
 
-// 1. Initialize 2D Weather UI
-initWeatherApp();
+// ==========================================
+// 🧱 MINECRAFT WORLD LOADING SCREEN MANAGER
+// ==========================================
+const loadingScreenEl = document.getElementById('mc-loading-screen');
+const loadingFillEl = document.getElementById('mc-loading-bar-fill');
+const loadingStatusEl = document.getElementById('mc-loading-status');
+const loadingPercentEl = document.getElementById('mc-loading-percent');
+const loadingTipEl = document.getElementById('mc-loading-tip');
 
-// 2. Initialize 3D Three.js Scene
-initScene();
+const MC_TIPS = [
+    "Tip: Steve's clock syncs with local world coordinates.",
+    "Tip: Press [B] to toggle your weather almanac.",
+    "Tip: Use [◄] and [►] to switch weather almanac tabs.",
+    "Tip: Press [H] to toggle Steve's hands for a clean view.",
+    "Tip: Lightning strikes and thunder rumbles during storms.",
+    "Tip: Clear skies reveal authentic lunar phases.",
+    "Tip: Steve never leaves camp without his torch."
+];
+
+let tipIndex = 0;
+const tipInterval = setInterval(() => {
+    if (loadingTipEl) {
+        tipIndex = (tipIndex + 1) % MC_TIPS.length;
+        loadingTipEl.style.opacity = '0';
+        setTimeout(() => {
+            if (loadingTipEl) {
+                loadingTipEl.textContent = MC_TIPS[tipIndex];
+                loadingTipEl.style.opacity = '1';
+            }
+        }, 250);
+    }
+}, 3200);
+
+let currentProgress = 0;
+function updateLoadingProgress(percent, statusText) {
+    currentProgress = Math.max(currentProgress, percent);
+    if (loadingFillEl) loadingFillEl.style.width = `${Math.min(100, Math.max(0, currentProgress))}%`;
+    if (loadingPercentEl) loadingPercentEl.textContent = `${Math.round(currentProgress)}%`;
+    if (loadingStatusEl && statusText) loadingStatusEl.textContent = statusText;
+}
+
+async function bootApp() {
+    updateLoadingProgress(5, 'Initializing WebGPU engine & sky...');
+
+    // 1. Kick off Weather & Geolocation fetch in parallel
+    const weatherPromise = initWeatherApp();
+
+    // 2. Initialize 3D Three.js Scene and report loading progress
+    await initScene((percent, status) => {
+        updateLoadingProgress(percent, status);
+    });
+
+    // 3. Await the weather and geolocation response
+    updateLoadingProgress(92, 'Syncing biome weather & clock...');
+    await weatherPromise;
+
+    // 4. Finalize world readiness
+    updateLoadingProgress(100, 'Entering world...');
+    clearInterval(tipInterval);
+
+    // Brief 450ms pause so user sees 100% completion before smooth fade
+    await new Promise(r => setTimeout(r, 450));
+    if (loadingScreenEl) {
+        loadingScreenEl.classList.add('hidden');
+        setTimeout(() => {
+            if (loadingScreenEl) loadingScreenEl.remove();
+        }, 700);
+    }
+}
+
+bootApp();
 
 // 3. Setup Graphics & Render Distance HUD Controls
 const currentTier = localStorage.getItem('mc_render_tier') || 'low';

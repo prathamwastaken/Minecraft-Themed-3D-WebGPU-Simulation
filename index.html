@@ -15,6 +15,26 @@
 <body>
 
 
+  <!-- 🧱 Authentic Minecraft World Loading Screen -->
+  <div id="mc-loading-screen" class="mc-loading-screen">
+    <div class="mc-loading-content">
+      <div class="mc-loading-title">BUILDING TERRAIN</div>
+      
+      <div class="mc-loading-bar-outer">
+        <div class="mc-loading-bar-inner">
+          <div id="mc-loading-bar-fill" class="mc-loading-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="mc-loading-status-row">
+        <span id="mc-loading-status">Generating terrain...</span>
+        <span id="mc-loading-percent">0%</span>
+      </div>
+
+      <div id="mc-loading-tip" class="mc-loading-tip">Tip: Steve's clock syncs with local world coordinates.</div>
+    </div>
+  </div>
+
   <canvas id="webGPU-canvas"></canvas>
 
   <!-- 🎮 Controls Hint Text -->

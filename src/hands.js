@@ -283,6 +283,11 @@ export async function initFirstPersonHands(camera, scene, clockModel, modelLoade
     setBookOpen(true); // Ensure book knows it is open
     armsGroup.add(book);
 
+    // Wait for the 3D book model and page textures to be fully loaded
+    if (book && book.readyPromise) {
+        await book.readyPromise;
+    }
+
     // Initialize left arm and clock (starts raised in off-hand)
     leftArmLift = 1.0;
     targetLeftArmLift = 1.0;

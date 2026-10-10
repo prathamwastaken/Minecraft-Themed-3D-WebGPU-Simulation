@@ -5,7 +5,7 @@ import { toggleBookMenu } from "./hands.js";
 
 export function initWeatherApp() {
     getWeather();
-    getUserLocation();
+    return getUserLocation();
 }
 
 const API_KEY = 'fdc96a2084d5c9e1824631677d38132b';
@@ -207,26 +207,70 @@ async function fetchSuggestions(query) {
 }
 
 function getUserLocation() {
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-            async (position) => {
-                const latitude = position.coords.latitude;
-                const longitude = position.coords.longitude;
-                await fetchWeatherByCoords(latitude, longitude);
-                // Open book automatically after loading local weather
-                toggleBookMenu();
-            },
-            (error) => {
-                cityName.textContent = `Location access denied, Loading default world`;
-                fetchWeather("Mumbai");
-                // User denied permission, open the book for manual search
-                toggleBookMenu();
+    return new Promise((resolve) => {
+        let settled = false;
+        const markDone = () => {
+            if (!settled) {
+                settled = true;
+                resolve();
             }
-        );
-    } else {
-        fetchWeather("Mumbai");
-        toggleBookMenu();
-    }
+        };
+
+        // Safety fallback so loading screen never gets stuck if user ignores geolocation prompt
+        const safetyTimeout = setTimeout(async () => {
+            if (!settled) {
+                console.log("⏱️ Geolocation prompt timed out, loading default world (Mumbai)...");
+                cityName.textContent = `Loading default world`;
+                try {
+                    await fetchWeather("Mumbai");
+                    toggleBookMenu();
+                } catch (e) {
+                    console.warn(e);
+                }
+                markDone();
+            }
+        }, 3500);
+
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                async (position) => {
+                    clearTimeout(safetyTimeout);
+                    try {
+                        const latitude = position.coords.latitude;
+                        const longitude = position.coords.longitude;
+                        await fetchWeatherByCoords(latitude, longitude);
+                        markDone();
+                        // User granted location: starts with clock, then transitions to book after 2.5s
+                        setTimeout(() => {
+                            toggleBookMenu();
+                        }, 2500);
+                    } catch (err) {
+                        console.error('Fetch coords error:', err);
+                        markDone();
+                    }
+                },
+                async (error) => {
+                    clearTimeout(safetyTimeout);
+                    cityName.textContent = `Location access denied, Loading default world`;
+                    try {
+                        await fetchWeather("Mumbai");
+                        // User denied permission: start with book open immediately
+                        toggleBookMenu();
+                    } catch (err) {
+                        console.error(err);
+                    }
+                    markDone();
+                },
+                { timeout: 3500, enableHighAccuracy: false }
+            );
+        } else {
+            clearTimeout(safetyTimeout);
+            fetchWeather("Mumbai").then(() => {
+                toggleBookMenu();
+                markDone();
+            }).catch(markDone);
+        }
+    });
 }
 
 function getWeather() {
