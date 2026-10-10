@@ -17,7 +17,15 @@
 
   <!-- 🧱 Authentic Minecraft World Loading Screen -->
   <div id="mc-loading-screen" class="mc-loading-screen">
-    <div class="mc-loading-content">
+    <!-- 🎮 Step 1: Pre-World Entry Prompt (Unlocks Audio Context on User Gesture) -->
+    <div id="mc-entry-container" class="mc-entry-container">
+      <div class="mc-entry-title">MINECRAFT WEATHER</div>
+      <div class="mc-entry-splash">Check the sky, check the clock!</div>
+      <button id="mc-enter-btn" class="mc-enter-btn">ENTER WORLD</button>
+    </div>
+
+    <!-- ⏳ Step 2: Loading Bar Animation -->
+    <div id="mc-loading-content" class="mc-loading-content" style="display: none;">
       <div class="mc-loading-title">BUILDING TERRAIN</div>
       
       <div class="mc-loading-bar-outer">

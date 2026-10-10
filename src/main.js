@@ -36,7 +36,8 @@ import {
     toggleMute, 
     getIsMuted, 
     unlockAudioOnInteraction,
-    chooseAudioOutputDevice
+    chooseAudioOutputDevice,
+    playUiClick
 } from './audio.js';
 import { 
     setMoonPhase, 
@@ -47,9 +48,12 @@ import {
 } from './celestial.js';
 
 // ==========================================
-// 🧱 MINECRAFT WORLD LOADING SCREEN MANAGER
+// 🧱 MINECRAFT WORLD ENTRY & LOADING MANAGER
 // ==========================================
 const loadingScreenEl = document.getElementById('mc-loading-screen');
+const entryContainerEl = document.getElementById('mc-entry-container');
+const enterBtnEl = document.getElementById('mc-enter-btn');
+const loadingContentEl = document.getElementById('mc-loading-content');
 const loadingFillEl = document.getElementById('mc-loading-bar-fill');
 const loadingStatusEl = document.getElementById('mc-loading-status');
 const loadingPercentEl = document.getElementById('mc-loading-percent');
@@ -66,57 +70,112 @@ const MC_TIPS = [
 ];
 
 let tipIndex = 0;
-const tipInterval = setInterval(() => {
-    if (loadingTipEl) {
-        tipIndex = (tipIndex + 1) % MC_TIPS.length;
-        loadingTipEl.style.opacity = '0';
-        setTimeout(() => {
-            if (loadingTipEl) {
-                loadingTipEl.textContent = MC_TIPS[tipIndex];
-                loadingTipEl.style.opacity = '1';
-            }
-        }, 250);
-    }
-}, 3200);
+let tipInterval = null;
 
-let currentProgress = 0;
-function updateLoadingProgress(percent, statusText) {
-    currentProgress = Math.max(currentProgress, percent);
-    if (loadingFillEl) loadingFillEl.style.width = `${Math.min(100, Math.max(0, currentProgress))}%`;
-    if (loadingPercentEl) loadingPercentEl.textContent = `${Math.round(currentProgress)}%`;
+function startTipCycle() {
+    if (tipInterval) return;
+    tipInterval = setInterval(() => {
+        if (loadingTipEl) {
+            tipIndex = (tipIndex + 1) % MC_TIPS.length;
+            loadingTipEl.style.opacity = '0';
+            setTimeout(() => {
+                if (loadingTipEl) {
+                    loadingTipEl.textContent = MC_TIPS[tipIndex];
+                    loadingTipEl.style.opacity = '1';
+                }
+            }, 250);
+        }
+    }, 3200);
+}
+
+// Actual background loading progress tracker
+let actualProgress = 5;
+let actualStatusText = 'Initializing WebGPU engine & sky...';
+let isWorldReady = false;
+let hasUserClickedEnter = false;
+let displayedProgress = 0;
+let hasDismissedLoadingScreen = false;
+
+function setDisplayProgress(percent, statusText) {
+    if (loadingFillEl) loadingFillEl.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+    if (loadingPercentEl) loadingPercentEl.textContent = `${Math.round(percent)}%`;
     if (loadingStatusEl && statusText) loadingStatusEl.textContent = statusText;
 }
 
-async function bootApp() {
-    updateLoadingProgress(5, 'Initializing WebGPU engine & sky...');
-
-    // 1. Kick off Weather & Geolocation fetch in parallel
+// Background boot sequence starts IMMEDIATELY on page load
+// to maintain maximum illusion of instant speed!
+async function backgroundBoot() {
     const weatherPromise = initWeatherApp();
 
-    // 2. Initialize 3D Three.js Scene and report loading progress
     await initScene((percent, status) => {
-        updateLoadingProgress(percent, status);
+        actualProgress = Math.max(actualProgress, percent);
+        actualStatusText = status;
     });
 
-    // 3. Await the weather and geolocation response
-    updateLoadingProgress(92, 'Syncing biome weather & clock...');
+    actualProgress = Math.max(actualProgress, 92);
+    actualStatusText = 'Syncing biome weather & clock...';
     await weatherPromise;
 
-    // 4. Finalize world readiness
-    updateLoadingProgress(100, 'Entering world...');
-    clearInterval(tipInterval);
-
-    // Brief 450ms pause so user sees 100% completion before smooth fade
-    await new Promise(r => setTimeout(r, 450));
-    if (loadingScreenEl) {
-        loadingScreenEl.classList.add('hidden');
-        setTimeout(() => {
-            if (loadingScreenEl) loadingScreenEl.remove();
-        }, 700);
-    }
+    actualProgress = 100;
+    actualStatusText = 'World ready!';
+    isWorldReady = true;
 }
 
-bootApp();
+backgroundBoot();
+
+// Handle user clicking "ENTER WORLD"
+function handleEnterWorld() {
+    if (hasUserClickedEnter) return;
+    hasUserClickedEnter = true;
+
+    // 1. Play authentic Minecraft click & unlock AudioContext
+    playUiClick();
+    unlockAudioOnInteraction();
+
+    // 2. Switch from Entry button to Loading bar
+    if (entryContainerEl) entryContainerEl.style.display = 'none';
+    if (loadingContentEl) loadingContentEl.style.display = 'flex';
+    startTipCycle();
+
+    // 3. Smooth animated progress loop towards actual progress
+    const animInterval = setInterval(async () => {
+        // If world is already ready, sweep quickly towards 100%
+        const step = isWorldReady ? 5 : 2;
+        if (displayedProgress < actualProgress) {
+            displayedProgress = Math.min(displayedProgress + step, actualProgress);
+        }
+
+        setDisplayProgress(displayedProgress, actualStatusText);
+
+        if (displayedProgress >= 100 && isWorldReady && !hasDismissedLoadingScreen) {
+            hasDismissedLoadingScreen = true;
+            clearInterval(animInterval);
+            if (tipInterval) clearInterval(tipInterval);
+
+            setDisplayProgress(100, 'Entering world...');
+
+            // Brief pause to display 100% completion before smooth fade
+            await new Promise(r => setTimeout(r, 400));
+            if (loadingScreenEl) {
+                loadingScreenEl.classList.add('hidden');
+                setTimeout(() => {
+                    if (loadingScreenEl) loadingScreenEl.remove();
+                }, 700);
+            }
+        }
+    }, 20);
+}
+
+if (enterBtnEl) {
+    enterBtnEl.addEventListener('click', handleEnterWorld);
+}
+
+// Allow Enter key to also enter world from start screen
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !hasUserClickedEnter) {
+        handleEnterWorld();
+    }
+}, { once: true });
 
 // 3. Setup Graphics & Render Distance HUD Controls
 const currentTier = localStorage.getItem('mc_render_tier') || 'low';

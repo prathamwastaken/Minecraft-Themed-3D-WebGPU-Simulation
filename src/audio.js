@@ -40,8 +40,8 @@ let stormSource = null;
 let windSource = null;
 let campfireTimer = null;
 
-// Default state is muted so browsers allow first-click unmuting without requiring double-clicks
-let isMuted = localStorage.getItem('mc_audio_muted') !== 'false';
+// Audio is unmuted by default unless the user explicitly muted it previously
+let isMuted = localStorage.getItem('mc_audio_muted') === 'true';
 let isInitialized = false;
 let currentSinkId = localStorage.getItem('mc_audio_sink_id') || '';
 
@@ -396,6 +396,27 @@ export function unlockAudioOnInteraction() {
     } else if (audioCtx.state === 'suspended' && !isMuted) {
         audioCtx.resume();
     }
+}
+
+/**
+ * Authentic Minecraft UI button click sound synthesized in Web Audio
+ */
+export function playUiClick() {
+    if (!audioCtx) unlockAudioOnInteraction();
+    if (!audioCtx) return;
+    try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(260, audioCtx.currentTime + 0.04);
+        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.045);
+    } catch (e) {}
 }
 
 /**
