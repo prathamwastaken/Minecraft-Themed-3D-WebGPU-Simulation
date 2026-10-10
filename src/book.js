@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { playUiClick } from './audio.js';
 
 export let bookRoot;
 export let bookModel = null;
@@ -28,6 +29,7 @@ export function onTabChange(callback) {
 export function setActiveTab(index) {
     if (index >= 0 && index < tabs.length && index !== activeTabIndex) {
         activeTabIndex = index;
+        playUiClick();
         tabChangeCallbacks.forEach(cb => cb(activeTabIndex));
         console.log(`📖 Switched to Tab ${activeTabIndex + 1}`);
         // Reset overlay dismissed state when switching tabs

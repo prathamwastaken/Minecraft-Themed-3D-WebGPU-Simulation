@@ -39,6 +39,8 @@ let rainSource = null;
 let stormSource = null;
 let windSource = null;
 let campfireTimer = null;
+let clickBuffer = null;
+const preloadedClickAudio = typeof Audio !== 'undefined' ? new Audio('/sounds/click.ogg') : null;
 
 // Audio is unmuted by default unless the user explicitly muted it previously
 let isMuted = localStorage.getItem('mc_audio_muted') === 'true';
@@ -153,6 +155,9 @@ async function loadAllBuffers() {
         const buf = await loadBuffer(url);
         if (buf) buffers.thunder.push(buf);
     }
+
+    // 5. Load authentic Minecraft UI button click sound
+    clickBuffer = await loadBuffer('/sounds/click.ogg');
 }
 
 /**
@@ -399,24 +404,29 @@ export function unlockAudioOnInteraction() {
 }
 
 /**
- * Authentic Minecraft UI button click sound synthesized in Web Audio
+ * Authentic Minecraft UI button click sound extracted directly from game files (/sounds/click.ogg)
  */
 export function playUiClick() {
-    if (!audioCtx) unlockAudioOnInteraction();
-    if (!audioCtx) return;
-    try {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(260, audioCtx.currentTime + 0.04);
-        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.045);
-    } catch (e) {}
+    unlockAudioOnInteraction();
+    if (audioCtx && clickBuffer) {
+        try {
+            const src = audioCtx.createBufferSource();
+            src.buffer = clickBuffer;
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.9;
+            src.connect(gain);
+            gain.connect(audioCtx.destination);
+            src.start(0);
+            return;
+        } catch (e) {}
+    }
+    if (preloadedClickAudio) {
+        try {
+            preloadedClickAudio.currentTime = 0;
+            preloadedClickAudio.volume = 0.9;
+            preloadedClickAudio.play().catch(() => {});
+        } catch (e) {}
+    }
 }
 
 /**
